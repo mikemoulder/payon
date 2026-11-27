@@ -6,7 +6,7 @@ import {
 } from "@devpack/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { checkoutApi, SignIn, useSolanaWallet, useVerifiedSession, WalletProvider } from "./auth";
+import { checkoutApi, SignIn, signOut, useSolanaWallet, useVerifiedSession, WalletProvider } from "./auth";
 
 export function MerchantWorkspace() {
   return <WalletProvider><WorkspaceContent /></WalletProvider>;
@@ -80,6 +80,7 @@ function WorkspaceContent() {
       {error && <p className="notice error" role="alert">{error}</p>}
       {url && <a href={url} className="text-link checkout-link" target="_blank" rel="noreferrer">Open customer checkout ↗</a>}
       {storeKey && <div className="notice checkout-link">Save this server-only store key. It is shown once.<br /><code>{storeKey}</code></div>}
+      <button className="button secondary" type="button" onClick={() => void signOut(pollar)}>Sign out</button>
     </section>
     {workspace.merchant && <section className="panel">
       <h2>Balances</h2>
