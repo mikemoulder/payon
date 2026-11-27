@@ -1,12 +1,13 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { Connection, PublicKey } from "@solana/web3.js";
+import { Connection, PublicKey, type ParsedTransactionWithMeta } from "@solana/web3.js";
 import { createClient } from "@supabase/supabase-js";
 import {
   addressSchema, checkoutIdSchema, checkoutTokenSchema, createPaymentSchema, devnetUsdcMint,
-  idempotencyKeySchema, paymentViewSchema, signatureSchema,
+  idempotencyKeySchema, paymentViewSchema, signatureSchema, type SolanaPayRequest,
 } from "@devpack/contracts";
 import { z } from "zod";
-import { matchesUsdcTransfer, usdcAccount } from "./verify-transfer";
+import { newReference, transferRequestUrl } from "./solana-pay";
+import { assessReferenceTransfer, matchesUsdcTransfer, usdcAccount } from "./verify-transfer";
 import { validWalletSignature } from "./wallet-signature";
 
 export class CheckoutError extends Error {
@@ -246,11 +247,13 @@ export async function verify(request: Request, paymentId: string, input: unknown
 }
 
 type AttemptRow = {
-  id: string; payer: string; recipient: string; base_units: string | number;
-  issued_slot: string | number; observed_signature: string | null;
+  id: string; method: "pollar" | "solana_pay"; payer: string | null; reference: string | null;
+  recipient: string; base_units: string | number; issued_slot: string | number; observed_signature: string | null;
 };
 
 async function verifyReserved(db: ReturnType<typeof database>, connection: Connection, attempt: AttemptRow, givenSignature?: string) {
+  if (attempt.method === "solana_pay") return verifyReference(db, connection, attempt);
+  if (!attempt.payer) throw new CheckoutError(503, "The payment attempt is incomplete.");
   if (await connection.getGenesisHash() !== devnetGenesis) throw new CheckoutError(503, "The Solana RPC must target devnet.");
   const candidates = new Set<string>();
   const observed = givenSignature ?? attempt.observed_signature;
@@ -263,10 +266,12 @@ async function verifyReserved(db: ReturnType<typeof database>, connection: Conne
 
   const signatures = [...candidates];
   const transactions = await connection.getParsedTransactions(signatures, { commitment: "finalized", maxSupportedTransactionVersion: 1 });
-  const matches = transactions.flatMap((tx, index) => tx && matchesUsdcTransfer(tx, {
-    payer: attempt.payer, recipient: attempt.recipient, amount: String(attempt.base_units),
+  const payer = attempt.payer;
+  const exact = transactions.flatMap((tx, index) => tx && matchesUsdcTransfer(tx, {
+    payer, recipient: attempt.recipient, amount: String(attempt.base_units),
     issuedSlot: Number(attempt.issued_slot), signature: signatures[index],
   }) ? [{ tx, signature: signatures[index] }] : []);
+  const matches = await withoutReferencedTransfers(db, exact);
 
   if (matches.length > 1) {
     const { data, error } = await db.rpc("review_checkout", { p_attempt: attempt.id });
@@ -283,6 +288,105 @@ async function verifyReserved(db: ReturnType<typeof database>, connection: Conne
   });
   if (updateError || !data) dbError(updateError);
   return view(data as PaymentRow);
+}
+
+/**
+ * A Pollar attempt recovers lost signatures by scanning the payer's history for the
+ * exact amount and recipient. A transfer that carries another checkout's Solana Pay
+ * reference belongs to that checkout, so it is never claimed by payer history.
+ */
+async function withoutReferencedTransfers<T extends { tx: ParsedTransactionWithMeta }>(db: ReturnType<typeof database>, candidates: T[]) {
+  const keys = [...new Set(candidates.flatMap(({ tx }) => tx.transaction.message.accountKeys.map((key) => key.pubkey.toBase58())))];
+  if (!keys.length) return candidates;
+  const { data, error } = await db.from("payment_attempts").select("reference").in("reference", keys);
+  if (error) dbError(error);
+  const claimed = new Set((data as { reference: string }[]).map((row) => row.reference));
+  return candidates.filter(({ tx }) => !tx.transaction.message.accountKeys.some((key) => claimed.has(key.pubkey.toBase58())));
+}
+
+async function verifyReference(db: ReturnType<typeof database>, connection: Connection, attempt: AttemptRow) {
+  if (!attempt.reference) throw new CheckoutError(503, "The payment attempt is incomplete.");
+  if (await connection.getGenesisHash() !== devnetGenesis) throw new CheckoutError(503, "The Solana RPC must target devnet.");
+  const reference = attempt.reference;
+  const history = await connection.getSignaturesForAddress(new PublicKey(reference), { limit: 20 }, "finalized");
+  const signatures = history.filter((entry) => !entry.err).map((entry) => entry.signature);
+  if (!signatures.length) return null;
+
+  const transactions = await connection.getParsedTransactions(signatures, { commitment: "finalized", maxSupportedTransactionVersion: 1 });
+  const assessed = transactions.map((tx, index) => ({
+    tx, signature: signatures[index],
+    result: tx ? assessReferenceTransfer(tx, {
+      recipient: attempt.recipient, amount: String(attempt.base_units), reference,
+      issuedSlot: Number(attempt.issued_slot), signature: signatures[index],
+    }) : { kind: "unrelated" as const },
+  }));
+  const matches = assessed.filter((item) => item.result.kind === "match");
+  // Funds that carry this reference but do not satisfy the checkout exactly, or more
+  // than one exact payment, need a person to decide on a refund or a manual match.
+  if (matches.length > 1 || assessed.some((item) => item.result.kind === "mismatch")) {
+    const { data, error } = await db.rpc("review_checkout", { p_attempt: attempt.id });
+    if (error || !data) dbError(error);
+    return view(data as PaymentRow);
+  }
+  if (!matches.length) return null;
+  const [{ tx, signature, result }] = matches;
+  if (result.kind !== "match" || !tx) return null;
+  const { data, error } = await db.rpc("confirm_reference_checkout", {
+    p_attempt: attempt.id, p_signature: signature, p_payer: result.payer, p_slot: tx.slot, p_block_time: tx.blockTime ?? null,
+  });
+  if (error || !data) dbError(error);
+  return view(data as PaymentRow);
+}
+
+/** Reserves, or returns the existing, Solana Pay request for a checkout. No buyer sign-in is needed. */
+export async function openSolanaPay(paymentId: string, input: unknown): Promise<SolanaPayRequest> {
+  const parsed = z.strictObject({ token: checkoutTokenSchema }).safeParse(input);
+  if (!parsed.success) throw new CheckoutError(400, "Checkout details are invalid.");
+  requireCheckoutToken(paymentId, parsed.data.token);
+  const db = database();
+  const { data: payment, error: paymentError } = await db.from("payments").select("*").eq("id", paymentId).maybeSingle();
+  if (paymentError) dbError(paymentError);
+  if (!payment) throw new CheckoutError(404, "Checkout not found.");
+  const connection = rpc();
+  const [slot, genesis] = await Promise.all([connection.getSlot("finalized"), connection.getGenesisHash()]);
+  if (genesis !== devnetGenesis) throw new CheckoutError(503, "The Solana RPC must target devnet.");
+  const { data: attempt, error } = await db.rpc("reserve_reference_checkout", {
+    p_payment: paymentId, p_reference: newReference(), p_issued_slot: slot,
+  });
+  if (error?.message === "payment_unavailable") {
+    throw new CheckoutError(409, "This checkout already has a payment in progress. Check its status instead.");
+  }
+  if (error || !attempt) dbError(error);
+  const row = payment as PaymentRow;
+  const amount = String(attempt.base_units);
+  return {
+    reference: attempt.reference, recipient: attempt.recipient, amount, mint: devnetUsdcMint,
+    expiresAt: new Date(row.expires_at).toISOString(),
+    url: transferRequestUrl({
+      recipient: attempt.recipient, amount, reference: attempt.reference, label: row.merchant_name,
+      message: row.order_reference ? "Order " + row.order_reference : "PayOn checkout",
+    }),
+  };
+}
+
+/** Anonymous status check for a Solana Pay checkout, throttled per attempt to protect the RPC quota. */
+export async function verifySolanaPay(paymentId: string, input: unknown) {
+  const parsed = z.strictObject({ token: checkoutTokenSchema }).safeParse(input);
+  if (!parsed.success) throw new CheckoutError(400, "Checkout details are invalid.");
+  const payment = await readCheckout(paymentId, parsed.data.token);
+  if (payment.status === "paid" || payment.status === "review") return payment;
+  const db = database();
+  const { data: attempt, error } = await db.from("payment_attempts").select("*")
+    .eq("payment_id", paymentId).eq("method", "solana_pay").eq("status", "reserved").maybeSingle();
+  if (error) dbError(error);
+  if (!attempt) throw new CheckoutError(404, "Payment attempt not found.");
+  const cutoff = new Date(Date.now() - 3_000).toISOString();
+  const { data: claimed, error: claimError } = await db.from("payment_attempts")
+    .update({ checked_at: new Date().toISOString() }).eq("id", attempt.id).eq("status", "reserved")
+    .or(`checked_at.is.null,checked_at.lt.${cutoff}`).select("id");
+  if (claimError) dbError(claimError);
+  if (!claimed?.length) return payment;
+  return (await verifyReference(db, rpc(), attempt as AttemptRow)) ?? payment;
 }
 
 export async function reconcile(request: Request) {

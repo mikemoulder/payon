@@ -78,3 +78,13 @@ export const workspaceSchema = z.object({
 });
 
 export type Workspace = z.infer<typeof workspaceSchema>;
+
+export const solanaPayRequestSchema = z.strictObject({
+  reference: addressSchema,
+  recipient: addressSchema,
+  mint: z.literal(devnetUsdcMint),
+  amount: amountSchema,
+  expiresAt: z.iso.datetime({ offset: true }),
+  url: z.string().startsWith("solana:"),
+});
+export type SolanaPayRequest = z.infer<typeof solanaPayRequestSchema>;

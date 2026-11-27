@@ -1,14 +1,17 @@
 "use client";
 
-import { formatUsdc, paymentAttemptSchema, paymentViewSchema, type PaymentView } from "@devpack/contracts";
-import { useRef, useState } from "react";
+import {
+  formatUsdc, paymentAttemptSchema, paymentViewSchema, solanaPayRequestSchema, type PaymentView, type SolanaPayRequest,
+} from "@devpack/contracts";
+import QRCode from "qrcode";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { checkoutApi, SignIn, useSolanaWallet, useVerifiedSession, WalletProvider } from "./auth";
 
 export function Checkout({ payment, token }: { payment: PaymentView; token: string }) {
   if (payment.status === "paid" || payment.status === "expired" || payment.status === "review") {
     return <CheckoutSummary payment={payment} />;
   }
-  return <WalletProvider><LiveCheckout initial={payment} token={token} /></WalletProvider>;
+  return <LiveCheckout initial={payment} token={token} />;
 }
 
 export function CheckoutSummary({ payment, children }: { payment: PaymentView; children?: React.ReactNode }) {
@@ -27,10 +30,127 @@ export function CheckoutSummary({ payment, children }: { payment: PaymentView; c
   </section>;
 }
 
+type Method = "detect" | "choose" | "pollar" | "wallet";
+
+async function publicApi(path: string, payload: unknown): Promise<{ ok: boolean; status: number; data: unknown }> {
+  const response = await fetch(path, {
+    method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+  });
+  return { ok: response.ok, status: response.status, data: await response.json().catch(() => ({})) };
+}
+
+function errorText(data: unknown, fallback: string) {
+  return data && typeof data === "object" && "error" in data && typeof data.error === "string" ? data.error : fallback;
+}
+
 function LiveCheckout({ initial, token }: { initial: PaymentView; token: string }) {
+  const [payment, setPayment] = useState(initial);
+  // An open checkout lets the buyer choose. A checkout already in progress resumes the
+  // method its attempt was reserved with: Solana Pay if a reference exists, otherwise Pollar.
+  const [method, setMethod] = useState<Method>(initial.status === "confirming" ? "detect" : "choose");
+  const [request, setRequest] = useState<SolanaPayRequest | null>(null);
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const openWallet = useCallback(async (resuming: boolean) => {
+    setBusy(true);
+    setNotice("");
+    try {
+      const result = await publicApi(`/api/v1/payments/${payment.id}/solana-pay`, { token });
+      if (result.ok) {
+        setRequest(solanaPayRequestSchema.parse(result.data));
+        setPayment((current) => current.status === "open" ? { ...current, status: "confirming" } : current);
+        setMethod("wallet");
+      } else if (resuming && result.status === 409) {
+        setMethod("pollar");
+      } else {
+        setNotice(errorText(result.data, "The wallet payment could not be prepared."));
+        if (resuming) setMethod("pollar");
+      }
+    } catch {
+      setNotice("The wallet payment could not be prepared. Try again.");
+      if (resuming) setMethod("pollar");
+    } finally { setBusy(false); }
+  }, [payment.id, token]);
+
+  useEffect(() => { if (method === "detect") void openWallet(true); }, [method, openWallet]);
+
+  return <CheckoutSummary payment={payment}>
+    {notice && <p className="notice" role="status">{notice}</p>}
+    {payment.status !== "open" && payment.status !== "confirming" ? null :
+      method === "detect" ? <p role="status">Checking this payment…</p> :
+      method === "choose" ? <div className="method-list">
+        <button className="method-option" onClick={() => setMethod("pollar")}>
+          <strong>Pay with Pollar</strong><span>Sign in with your email. No wallet app needed.</span>
+        </button>
+        <button className="method-option" disabled={busy} onClick={() => void openWallet(false)}>
+          <strong>{busy ? "Preparing wallet payment…" : "Pay with any Solana wallet"}</strong>
+          <span>Phantom, Solflare, Backpack, or any wallet that supports Solana Pay.</span>
+        </button>
+      </div> :
+      method === "wallet" && request ? <WalletPayment payment={payment} request={request} token={token} onUpdate={setPayment} /> :
+      method === "pollar" ? <WalletProvider>
+        <PollarPayment payment={payment} token={token} onUpdate={setPayment}
+          onBack={payment.status === "open" ? () => setMethod("choose") : undefined} />
+      </WalletProvider> : null}
+  </CheckoutSummary>;
+}
+
+function WalletPayment({ payment, request, token, onUpdate }: {
+  payment: PaymentView; request: SolanaPayRequest; token: string; onUpdate: (payment: PaymentView) => void;
+}) {
+  const [qr, setQr] = useState("");
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    QRCode.toDataURL(request.url, { width: 320, margin: 2, errorCorrectionLevel: "M" })
+      .then((data) => { if (live) setQr(data); })
+      .catch(() => { if (live) setNotice("The QR code could not be drawn. Use the wallet button instead."); });
+    return () => { live = false; };
+  }, [request.url]);
+
+  // The server finds the transfer by its reference key, so the page only has to ask.
+  // Poll every 4 seconds for three minutes, then every 10 seconds.
+  useEffect(() => {
+    let live = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const started = Date.now();
+    async function poll() {
+      try {
+        const result = await publicApi(`/api/v1/payments/${payment.id}/solana-pay/verify`, { token });
+        if (!live) return;
+        if (result.ok) {
+          const next = paymentViewSchema.parse(result.data);
+          onUpdate(next);
+          if (next.status === "paid" || next.status === "review") return;
+          setNotice("");
+        } else if (result.status !== 404) {
+          setNotice(errorText(result.data, "Payment status is temporarily unavailable. Still checking."));
+        }
+      } catch { if (live) setNotice("Payment status is temporarily unavailable. Still checking."); }
+      if (live) timer = setTimeout(poll, Date.now() - started < 180_000 ? 4_000 : 10_000);
+    }
+    timer = setTimeout(poll, 4_000);
+    return () => { live = false; clearTimeout(timer); };
+  }, [payment.id, token, onUpdate]);
+
+  return <div className="form-stack wallet-pay">
+    <p className="hint">Scan with your Solana wallet, or open it on this device. Send exactly {formatUsdc(request.amount)} USDC on devnet.</p>
+    <div className="qr-frame">
+      {qr ? <img src={qr} width={240} height={240} alt="Solana Pay QR code for this checkout" /> : <span className="hint">Drawing QR code…</span>}
+    </div>
+    <a className="button primary" href={request.url}>Open in wallet</a>
+    {notice && <p className="notice" role="status">{notice}</p>}
+    <p className="hint" role="status">Waiting for a finalized transfer. This page updates on its own.</p>
+  </div>;
+}
+
+function PollarPayment({ payment, token, onUpdate, onBack }: {
+  payment: PaymentView; token: string; onUpdate: (payment: PaymentView) => void; onBack?: () => void;
+}) {
   const { pollar, address } = useSolanaWallet();
   const session = useVerifiedSession();
-  const [payment, setPayment] = useState(initial);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
@@ -47,7 +167,7 @@ function LiveCheckout({ initial, token }: { initial: PaymentView; token: string 
         const attempt = paymentAttemptSchema.parse(await checkoutApi(`/api/v1/payments/${payment.id}/attempts`, session, {
           method: "POST", body: JSON.stringify({ token, wallet: address }),
         }));
-        setPayment((current) => ({ ...current, status: "confirming" }));
+        onUpdate({ ...payment, status: "confirming" });
         const outcome = await pollar.getClient().sendPayment({
           chain: "SOLANA", destination: attempt.recipient, mint: attempt.mint, amount: attempt.amount,
         });
@@ -64,30 +184,29 @@ function LiveCheckout({ initial, token }: { initial: PaymentView; token: string 
       const after = paymentViewSchema.parse(await checkoutApi(`/api/v1/payments/${payment.id}/verify`, session, {
         method: "POST", body: JSON.stringify({ token, signature: signature.current }),
       }));
-      setPayment(after);
+      onUpdate(after);
       if (after.status === "confirming") setNotice("Waiting for a finalized Solana transfer. Check again in a moment.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "The payment could not be checked.");
       if (send) {
         try {
           const response = await fetch(`/api/v1/payments/${payment.id}?t=${encodeURIComponent(token)}`, { cache: "no-store" });
-          if (response.ok) setPayment(paymentViewSchema.parse(await response.json()));
+          if (response.ok) onUpdate(paymentViewSchema.parse(await response.json()));
         } catch { /* Leave a held attempt in the confirming state. */ }
       }
     } finally { locked.current = false; setBusy(false); }
   }
 
-  return <CheckoutSummary payment={payment}>
+  return <div className="form-stack">
     {notice && <p className="notice" role="status">{notice}</p>}
-    {payment.status === "open" || payment.status === "confirming" ? (
-      session === undefined ? <p role="status">Checking your session…</p> :
+    {session === undefined ? <p role="status">Checking your session…</p> :
       !session ? <SignIn /> :
       payment.status === "confirming" ? <button className="button primary" disabled={busy} onClick={() => void complete(false)}>Check payment status</button> :
       !address ? <div className="form-stack">
         <p className="hint">Use {session.user.email} in Pollar to connect or create your Solana wallet.</p>
         <button className="button primary" onClick={pollar.openLoginModal}>{pollar.isAuthenticated ? "Open Pollar wallet" : "Continue with Pollar"}</button>
       </div> :
-      <button className="button primary" disabled={busy} onClick={() => void complete(true)}>{busy ? "Checking payment…" : `Pay ${formatUsdc(payment.amount)} USDC`}</button>
-    ) : null}
-  </CheckoutSummary>;
+      <button className="button primary" disabled={busy} onClick={() => void complete(true)}>{busy ? "Checking payment…" : `Pay ${formatUsdc(payment.amount)} USDC`}</button>}
+    {onBack && <button className="button secondary" type="button" onClick={onBack}>Choose another way to pay</button>}
+  </div>;
 }

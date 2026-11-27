@@ -23,7 +23,9 @@ test("migration enforces idempotency, pending reservations, atomic finality, rep
         $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
       grant usage on schema auth to authenticated, anon, service_role;
     `);
-    await db.exec(await readFile(new URL("../../../supabase/migrations/202611270001_verified_checkout.sql", import.meta.url), "utf8"));
+    for (const file of ["202611270001_verified_checkout.sql", "202611270002_solana_pay_reference.sql"]) {
+      await db.exec(await readFile(new URL("../../../supabase/migrations/" + file, import.meta.url), "utf8"));
+    }
     await db.query("insert into auth.users values ($1), ($2)", [owner, outsider]);
     await db.query("insert into merchants (id, owner_id, name, slug, recipient) values ($1, $2, 'Field Supply', 'field-supply', $3)", [merchant, owner, payee]);
     const create = async (key: string, amount = 1_500_000, channel = "counter") => {

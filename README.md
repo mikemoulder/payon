@@ -1,8 +1,17 @@
 # PayOn
 
-Accept Solana payments at the counter and online, then manage both channels from one Android merchant account. Pollar powers wallets and checkout transfers. The product is designed to offer bank withdrawals where an eligible Pollar route is available.
+Accept Solana payments at the counter and online, then manage both channels from one Android merchant account. Customers pay with a Pollar wallet created from their email, or from any Solana wallet through Solana Pay. The product is designed to offer bank withdrawals where an eligible Pollar route is available.
 
 The first implementation supports USDC on Solana devnet. It includes hosted checkout, the Android merchant ledger, fixed-amount QR codes, printable store signs, and a server-side storefront SDK. A checkout becomes paid after the backend verifies a finalized transfer and records it once.
+
+## How customers pay
+
+Every checkout, whether it was opened from a store sign, a counter QR or a storefront, offers two ways to pay.
+
+- **Pollar.** The buyer verifies their email and approves the transfer from the Pollar wallet tied to that email. No wallet app is needed. The server checks that the email matches exactly one Pollar user who owns that wallet before reserving the payment.
+- **Any Solana wallet.** The server reserves a unique Solana Pay reference key for the checkout. The page shows a `solana:` transfer request as a QR code and as an "Open in wallet" link. Phantom, Solflare, Backpack and other Solana Pay wallets prefill the recipient, amount and devnet USDC mint. No buyer sign-in is needed. The server finds the transaction by its reference, then checks for one exact USDC credit to the merchant's token account, signed by the paying wallet, before marking the checkout paid.
+
+A checkout holds one payment attempt at a time, so a buyer cannot pay the same checkout through both methods at once. Transfers that carry the reference but do not match exactly, such as a wrong amount, go to review.
 
 ## Run locally
 
@@ -15,7 +24,7 @@ npm run dev
 
 Open `/preview` on the local web server to see the checkout with example data. To accept a real devnet payment, configure the services below before opening `/merchant`.
 
-1. Apply [the checkout SQL migration](supabase/migrations/202611270001_verified_checkout.sql) to a dev Supabase project. Set the email login template to display `{{ .Token }}` for code-based sign-in.
+1. Apply [the checkout SQL migration](supabase/migrations/202611270001_verified_checkout.sql) and then [the Solana Pay migration](supabase/migrations/202611270002_solana_pay_reference.sql) to a dev Supabase project. Set the email login template to display `{{ .Token }}` for code-based sign-in.
 2. Create a **Test** Pollar app with Solana enabled and register the hosted checkout origin. Enable email sign-in and provision separate merchant and buyer wallets. Fund the buyer with devnet USDC. Configure fee sponsorship or fund the payer with devnet SOL for fees, depending on your Pollar settings. [Pollar quickstart](https://docs.pollar.xyz/docs/getting-started/quickstart) · [Solana support](https://docs.pollar.xyz/docs/core-concepts/chain-support)
 3. Fill in the relevant values from [.env.example](.env.example) in `apps/web/.env.local` and `apps/merchant/.env.local`. Use the same Supabase project in both. Keep backend secrets in the web app. Use a reachable HTTPS checkout URL for Android and set `APP_ORIGIN` to that same public origin when deploying.
 4. Open `/merchant`. Verify your email, connect the Pollar wallet registered for that email, and create a merchant account. The store key appears once. In a separate browser profile, complete a test payment with a different buyer identity and check the verified receipt back in the merchant workspace.

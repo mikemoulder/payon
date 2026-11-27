@@ -59,3 +59,63 @@ export function matchesUsdcTransfer(tx: ParsedTransactionWithMeta, expected: Exp
   const amount = BigInt(expected.amount);
   return srcBefore - srcAfter === amount && destAfter - (destBefore ?? 0n) === amount;
 }
+
+type ExpectedReferenceTransfer = { recipient: string; amount: string; reference: string; issuedSlot: number; signature: string };
+export type ReferenceAssessment = { kind: "match"; payer: string } | { kind: "mismatch" } | { kind: "unrelated" };
+
+/**
+ * Classifies a transaction found through a Solana Pay reference key.
+ *
+ * The payer is unknown until the transfer lands, so attribution rests on the unique
+ * reference key plus an exact USDC credit to the merchant's canonical token account.
+ * "mismatch" means the transaction carries the reference or moves USDC into the
+ * merchant account but does not satisfy the checkout exactly. Callers send those to
+ * review rather than ignore them, because real funds may have moved.
+ */
+export function assessReferenceTransfer(tx: ParsedTransactionWithMeta, expected: ExpectedReferenceTransfer): ReferenceAssessment {
+  if (!tx.meta || tx.meta.err || tx.transaction.signatures[0] !== expected.signature) return { kind: "unrelated" };
+  const message = tx.transaction.message;
+  const keys = message.accountKeys.map((key) => key.pubkey.toBase58());
+  if (!keys.includes(expected.reference)) return { kind: "unrelated" };
+  if (tx.slot <= expected.issuedSlot) return { kind: "mismatch" };
+
+  const destination = usdcAccount(expected.recipient);
+  const destinationIndex = keys.indexOf(destination);
+  const balanceAt = (balances: typeof tx.meta.preTokenBalances, index: number) => {
+    const entry = balances?.find((balance) => balance.accountIndex === index);
+    if (!entry) return undefined;
+    if (entry.mint !== devnetUsdcMint || entry.uiTokenAmount.decimals !== 6) return null;
+    return BigInt(entry.uiTokenAmount.amount);
+  };
+
+  const credits = message.instructions.flatMap((instruction) => {
+    if (!instruction.programId.equals(tokenProgram) || !("parsed" in instruction)) return [];
+    const { type, info } = instruction.parsed as { type?: string; info?: unknown };
+    if (type !== "transfer" && type !== "transferChecked") return [];
+    const parsed = transferInfo.safeParse(info);
+    if (!parsed.success || parsed.data.destination !== destination) return [];
+    return [{ type, ...parsed.data }];
+  });
+  if (credits.length !== 1 || destinationIndex < 0) return { kind: "mismatch" };
+
+  const credit = credits[0];
+  const amountMatches = credit.type === "transfer"
+    ? credit.amount === expected.amount
+    : credit.mint === devnetUsdcMint && credit.tokenAmount?.amount === expected.amount;
+  const authoritySigned = message.accountKeys.some((key) => key.signer && key.pubkey.toBase58() === credit.authority);
+  if (!amountMatches || !authoritySigned || credit.authority === expected.recipient || credit.source === destination) {
+    return { kind: "mismatch" };
+  }
+
+  const amount = BigInt(expected.amount);
+  const destBefore = balanceAt(tx.meta.preTokenBalances, destinationIndex);
+  const destAfter = balanceAt(tx.meta.postTokenBalances, destinationIndex);
+  const sourceIndex = keys.indexOf(credit.source);
+  const srcBefore = sourceIndex < 0 ? null : balanceAt(tx.meta.preTokenBalances, sourceIndex);
+  const srcAfter = sourceIndex < 0 ? null : balanceAt(tx.meta.postTokenBalances, sourceIndex);
+  if (destBefore === null || typeof destAfter !== "bigint" || typeof srcBefore !== "bigint" || typeof srcAfter !== "bigint") {
+    return { kind: "mismatch" };
+  }
+  if (destAfter - (destBefore ?? 0n) !== amount || srcBefore - srcAfter < amount) return { kind: "mismatch" };
+  return { kind: "match", payer: credit.authority };
+}
