@@ -8,6 +8,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { checkoutApi, SignIn, signOut, useSolanaWallet, useVerifiedSession, WalletProvider } from "./auth";
 
+/** "Rex Coffee & Co." -> "rex-coffee-co", matching the server's slug rule. */
+function slugFrom(name: string) {
+  return name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 63);
+}
+
 export function MerchantWorkspace() {
   return <WalletProvider><WorkspaceContent /></WalletProvider>;
 }
@@ -21,6 +27,9 @@ function WorkspaceContent() {
   const [url, setUrl] = useState("");
   const [storeKey, setStoreKey] = useState("");
   const requestKey = useRef<{ body: string; id: string } | null>(null);
+  const [storeName, setStoreName] = useState("");
+  const [slug, setSlug] = useState("");
+  const [slugEdited, setSlugEdited] = useState(false);
   const refresh = useCallback(async () => {
     if (!session) return;
     try { setWorkspace(workspaceSchema.parse(await checkoutApi("/api/v1/merchant/activity", session))); }
@@ -73,8 +82,16 @@ function WorkspaceContent() {
         <p className="hint">Connect a Pollar Solana wallet using {session.user.email}.</p>
         <button className="button primary" onClick={pollar.openLoginModal}>Continue with Pollar</button>
       </div> : <form className="form-stack" onSubmit={save}>
-        <label>Store name <input name="name" required maxLength={100} /></label>
-        <label>Store slug <input name="slug" required pattern="[a-z0-9][a-z0-9-]{1,62}" /></label>
+        <label>Store name <input name="name" required maxLength={100} value={storeName} onChange={(event) => {
+          setStoreName(event.target.value);
+          if (!slugEdited) setSlug(slugFrom(event.target.value));
+        }} /></label>
+        <label>Store link name
+          {/* Escaped hyphen: browsers compile pattern with the v flag, where a bare "-" in a class is invalid. */}
+          <input name="slug" required minLength={2} maxLength={63} pattern="[a-z0-9][a-z0-9\-]{1,62}" value={slug}
+            onChange={(event) => { setSlugEdited(true); setSlug(event.target.value.toLowerCase()); }} />
+          <span className="hint">Your store page will be /s/{slug || "your-store"}. Lowercase letters, numbers and hyphens.</span>
+        </label>
         <button className="button primary" disabled={busy}>{busy ? "Creating…" : "Create merchant account"}</button>
       </form>}
       {error && <p className="notice error" role="alert">{error}</p>}
