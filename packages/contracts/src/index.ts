@@ -60,6 +60,18 @@ export function parseUsdc(text: string): string {
   return parsed.data;
 }
 
+/** Lamports to SOL with up to nine exact decimals and at least two ("0.05", "1.25"). */
+export function formatSol(lamports: string): string {
+  const digits = lamports.padStart(10, "0");
+  const fraction = digits.slice(-9).replace(/0+$/, "").padEnd(2, "0");
+  return digits.slice(0, -9) + "." + fraction;
+}
+
+/** Formats a deposit amount in its own asset's units. */
+export function formatAsset(asset: "USDC" | "SOL", baseUnits: string): string {
+  return asset === "SOL" ? formatSol(baseUnits) : formatUsdc(baseUnits);
+}
+
 export function formatUsdc(baseUnits: string): string {
   const digits = baseUnits.padStart(7, "0");
   const fraction = digits.slice(-6).replace(/0+$/, "").padEnd(2, "0");
@@ -70,11 +82,23 @@ export const merchantSchema = z.object({
   id: z.uuid(), name: z.string(), slug: z.string(), recipient: addressSchema,
 });
 
+/** USDC or SOL sent straight to the merchant wallet, for example from the printed sign. */
+export const depositSchema = z.strictObject({
+  signature: signatureSchema,
+  asset: z.enum(["USDC", "SOL"]),
+  amount: z.string().regex(/^[1-9][0-9]*$/),
+  source: addressSchema.nullable(),
+  receivedAt: z.iso.datetime({ offset: true }).nullable(),
+});
+export type Deposit = z.infer<typeof depositSchema>;
+
 export const workspaceSchema = z.object({
   merchant: merchantSchema.nullable(),
   linkedWallet: addressSchema.nullable(),
   usdcBalance: z.string().regex(/^[0-9]+$/).nullable(),
+  solBalance: z.string().regex(/^[0-9]+$/).nullable().default(null),
   activity: activitySchema,
+  deposits: z.array(depositSchema).default([]),
 });
 
 export type Workspace = z.infer<typeof workspaceSchema>;

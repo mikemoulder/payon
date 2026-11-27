@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Session } from '@supabase/supabase-js'
 import { Base64 } from 'js-base64'
 import QRCode from 'react-native-qrcode-svg'
-import { createPaymentResultSchema, formatUsdc, parseUsdc, workspaceSchema, type Workspace } from '@devpack/contracts'
+import { createPaymentResultSchema, formatAsset, formatSol, formatUsdc, parseUsdc, workspaceSchema, type Workspace } from '@devpack/contracts'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { merchantApi, origin, supabase } from '@/features/merchant/api'
 import { colors, styles } from '@/features/merchant/theme'
@@ -110,6 +110,7 @@ function Ledger({ session }: { session: Session }) {
     if (!client || !merchantId) return
     const channel = client.channel('merchant-payments:' + merchantId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'payments', filter: 'merchant_id=eq.' + merchantId }, () => void refresh())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'wallet_deposits', filter: 'merchant_id=eq.' + merchantId }, () => void refresh())
       .subscribe()
     return () => { void client.removeChannel(channel) }
   }, [merchantId, refresh])
@@ -176,6 +177,7 @@ function Ledger({ session }: { session: Session }) {
     <View style={styles.balanceCard}>
       <Text style={styles.balanceLabel}>Available USDC</Text>
       <Text style={styles.balance}>{workspace.usdcBalance === null ? 'Unavailable' : formatUsdc(workspace.usdcBalance)}</Text>
+      <Text style={styles.balanceLabel}>{workspace.solBalance === null ? 'SOL unavailable' : formatSol(workspace.solBalance) + ' SOL'}</Text>
       <Text selectable numberOfLines={1} style={styles.balanceLabel}>{workspace.merchant.recipient}</Text>
     </View>
     {Boolean(error) && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
@@ -189,6 +191,22 @@ function Ledger({ session }: { session: Session }) {
         <Button quiet title="Share checkout link" action={() => void Share.share({ message: checkout }).catch(() => setError('Could not share the link.'))} />
       </View>}
       <Button quiet title="Print permanent QR sign" action={() => void Linking.openURL(origin + '/print/' + workspace.merchant?.slug)} />
+    </View>
+    <View style={styles.section}>
+      <Text style={styles.heading}>Paid to your wallet</Text>
+      {!workspace.deposits.length && <Text style={styles.muted}>USDC or SOL sent from your store sign will appear here.</Text>}
+      {workspace.deposits.map((deposit) => <View style={[styles.split, styles.entry]} key={deposit.signature + deposit.asset}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.body}>Store sign payment</Text>
+          <Text style={styles.muted}>{deposit.receivedAt ? new Date(deposit.receivedAt).toLocaleString() : 'Finalized'}</Text>
+        </View>
+        <View>
+          <Text style={styles.body}>{formatAsset(deposit.asset, deposit.amount)} {deposit.asset}</Text>
+          <Pressable accessibilityRole="link" onPress={() => void Linking.openURL('https://explorer.solana.com/tx/' + deposit.signature + '?cluster=devnet')}>
+            <Text style={styles.muted}>View transaction ↗</Text>
+          </Pressable>
+        </View>
+      </View>)}
     </View>
     <View style={styles.section}>
       <View style={styles.row}>

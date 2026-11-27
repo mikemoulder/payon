@@ -79,3 +79,5 @@ h2 { font-size: 22px; letter-spacing: -.04em; }
 .method-option span { color: var(--muted); font-size: 14px; }
 .qr-frame { display: grid; place-items: center; min-height: 260px; border: 1px solid var(--rule); border-radius: 14px; background: #fff; }
 .qr-frame img { width: min(100%, 240px); height: auto; }
+.sign-address { font: 600 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; max-width: 300px; }
+.deposit-meta { font-size: 13px; }

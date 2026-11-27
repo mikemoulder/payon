@@ -6,6 +6,7 @@ import {
   idempotencyKeySchema, paymentViewSchema, signatureSchema, type SolanaPayRequest,
 } from "@devpack/contracts";
 import { z } from "zod";
+import { incomingDeposits } from "./deposits";
 import { newReference, transferRequestUrl } from "./solana-pay";
 import { assessReferenceTransfer, matchesUsdcTransfer, usdcAccount } from "./verify-transfer";
 import { validWalletSignature } from "./wallet-signature";
@@ -34,6 +35,19 @@ function rpc() {
     fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(8_000) }),
     disableRetryOnRateLimit: true,
   });
+}
+
+/**
+ * Fetches finalized transactions one at a time. The public devnet RPC rejects
+ * batched lookups above about three transactions with HTTP 429, and the connection
+ * disables automatic retries, so a batch would fail outright instead of slowing down.
+ */
+async function parsedTransactions(connection: Connection, signatures: string[]) {
+  const transactions: (ParsedTransactionWithMeta | null)[] = [];
+  for (const signature of signatures) {
+    transactions.push(await connection.getParsedTransaction(signature, { commitment: "finalized", maxSupportedTransactionVersion: 1 }));
+  }
+  return transactions;
 }
 
 function token(id: string) {
@@ -171,10 +185,10 @@ const storeSlugSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/);
 
 export async function publicStore(slug: string) {
   if (!storeSlugSchema.safeParse(slug).success) throw new CheckoutError(404, "Store not found.");
-  const { data, error } = await database().from("merchants").select("name, slug").eq("slug", slug).maybeSingle();
+  const { data, error } = await database().from("merchants").select("name, slug, recipient").eq("slug", slug).maybeSingle();
   if (error) dbError(error);
   if (!data) throw new CheckoutError(404, "Store not found.");
-  return data as { name: string; slug: string };
+  return data as { name: string; slug: string; recipient: string };
 }
 
 export async function createPublicPayment(request: Request, slug: string, input: unknown) {
@@ -265,7 +279,7 @@ async function verifyReserved(db: ReturnType<typeof database>, connection: Conne
   if (!candidates.size) return null;
 
   const signatures = [...candidates];
-  const transactions = await connection.getParsedTransactions(signatures, { commitment: "finalized", maxSupportedTransactionVersion: 1 });
+  const transactions = await parsedTransactions(connection, signatures);
   const payer = attempt.payer;
   const exact = transactions.flatMap((tx, index) => tx && matchesUsdcTransfer(tx, {
     payer, recipient: attempt.recipient, amount: String(attempt.base_units),
@@ -312,7 +326,7 @@ async function verifyReference(db: ReturnType<typeof database>, connection: Conn
   const signatures = history.filter((entry) => !entry.err).map((entry) => entry.signature);
   if (!signatures.length) return null;
 
-  const transactions = await connection.getParsedTransactions(signatures, { commitment: "finalized", maxSupportedTransactionVersion: 1 });
+  const transactions = await parsedTransactions(connection, signatures);
   const assessed = transactions.map((tx, index) => ({
     tx, signature: signatures[index],
     result: tx ? assessReferenceTransfer(tx, {
@@ -408,11 +422,111 @@ export async function reconcile(request: Request) {
     if (checkedError) dbError(checkedError);
     return verifyReserved(db, connection, attempt);
   }));
+  const { data: due, error: dueError } = await db.from("merchants").select("id, recipient, wallet_scans(scanned_at)").limit(50);
+  if (dueError || !due) dbError(dueError);
+  const oldest = (due as { id: string; recipient: string; wallet_scans: { scanned_at: string } | { scanned_at: string }[] | null }[])
+    .map((row) => ({ ...row, at: [row.wallet_scans].flat()[0]?.scanned_at ?? "1970-01-01T00:00:00Z" }))
+    .sort((left, right) => left.at.localeCompare(right.at)).slice(0, 3);
+  const scans = await Promise.allSettled(oldest.map((merchant) => scanDeposits(db, connection, merchant)));
   return {
     checked: data.length,
     paid: outcomes.filter((item) => item.status === "fulfilled" && item.value?.status === "paid").length,
     errors: outcomes.filter((item) => item.status === "rejected").length,
+    wallets: {
+      scanned: scans.filter((item) => item.status === "fulfilled" && item.value !== null).length,
+      recorded: scans.reduce((sum, item) => sum + (item.status === "fulfilled" ? item.value ?? 0 : 0), 0),
+      errors: scans.filter((item) => item.status === "rejected").length,
+    },
   };
+}
+
+const scanPage = 25;
+const scanPages = 4;
+const scanFetchLimit = 12;
+const scanInterval = 15_000;
+
+/**
+ * Records finalized USDC and SOL that customers sent straight to the merchant wallet,
+ * for example from the printed sign. Each address keeps a cursor at the newest
+ * signature already processed, and one scan reads at most 100 newer signatures per
+ * address. Scans for a merchant run at most once every 15 seconds and fetch at most 12 transactions per address, oldest first, so a
+ * backlog drains over several scans. Opening the app
+ * often does not spend RPC quota. Returns the number of new deposits recorded, or
+ * null when a recent scan made this one unnecessary.
+ */
+async function scanDeposits(db: ReturnType<typeof database>, connection: Connection, merchant: { id: string; recipient: string }) {
+  const { error: seedError } = await db.from("wallet_scans").upsert({ merchant_id: merchant.id }, { onConflict: "merchant_id", ignoreDuplicates: true });
+  if (seedError) dbError(seedError);
+  const { data: claimed, error: claimError } = await db.from("wallet_scans").update({ scanned_at: new Date().toISOString() })
+    .eq("merchant_id", merchant.id).lt("scanned_at", new Date(Date.now() - scanInterval).toISOString())
+    .select("wallet_cursor, token_cursor");
+  if (claimError) dbError(claimError);
+  if (!claimed?.length) return null;
+  if (await connection.getGenesisHash() !== devnetGenesis) throw new CheckoutError(503, "The Solana RPC must target devnet.");
+
+  let recorded = 0;
+  const cursors = claimed[0] as { wallet_cursor: string | null; token_cursor: string | null };
+  for (const [address, field] of [[merchant.recipient, "wallet_cursor"], [usdcAccount(merchant.recipient), "token_cursor"]] as const) {
+    const until = cursors[field] ?? undefined;
+    const found: { signature: string; err: unknown }[] = [];
+    let before: string | undefined;
+    for (let page = 0; page < (until ? scanPages : 1); page++) {
+      const batch = await connection.getSignaturesForAddress(new PublicKey(address), { limit: scanPage, until, before }, "finalized");
+      found.push(...batch);
+      if (batch.length < scanPage) break;
+      before = batch[batch.length - 1].signature;
+    }
+    if (!found.length) continue;
+    // Oldest first, so the cursor can stop partway through a backlog and resume there.
+    // A first scan only backfills the most recent transactions.
+    const batch = (until ? found : found.slice(0, scanFetchLimit)).reverse().slice(0, scanFetchLimit);
+    const signatures = batch.filter((entry) => !entry.err).map((entry) => entry.signature);
+    const rows: {
+      merchant_id: string; signature: string; asset: "USDC" | "SOL"; base_units: string;
+      source: string | null; slot: number; block_time: string | null;
+    }[] = [];
+    const transactions = await parsedTransactions(connection, signatures);
+    transactions.forEach((tx, index) => {
+      if (!tx) return;
+      for (const deposit of incomingDeposits(tx, merchant.recipient)) {
+        rows.push({
+          merchant_id: merchant.id, signature: signatures[index], asset: deposit.asset, base_units: deposit.amount.toString(),
+          source: deposit.source, slot: tx.slot, block_time: tx.blockTime ? new Date(tx.blockTime * 1000).toISOString() : null,
+        });
+      }
+    });
+    if (rows.length) {
+      const { data: inserted, error } = await db.from("wallet_deposits")
+        .upsert(rows, { onConflict: "merchant_id,signature,asset", ignoreDuplicates: true }).select("signature");
+      if (error) dbError(error);
+      recorded += inserted?.length ?? 0;
+    }
+    // Advance only after the deposits are stored, so an interrupted scan repeats rather than skips.
+    const { error: cursorError } = await db.from("wallet_scans").update({ [field]: batch[batch.length - 1].signature }).eq("merchant_id", merchant.id);
+    if (cursorError) dbError(cursorError);
+  }
+  return recorded;
+}
+
+type DepositRow = { signature: string; asset: "USDC" | "SOL"; base_units: string | number; source: string | null; block_time: string | null };
+
+async function directDeposits(db: ReturnType<typeof database>, merchant: { id: string; recipient: string }) {
+  try { await scanDeposits(db, rpc(), merchant); }
+  catch (error) { console.error("Wallet scan failed", error instanceof Error ? error.name : "UnknownError"); }
+  const { data, error } = await db.from("wallet_deposits").select("signature, asset, base_units, source, block_time")
+    .eq("merchant_id", merchant.id).order("slot", { ascending: false }).limit(30);
+  if (error) dbError(error);
+  const rows = data as DepositRow[];
+  if (!rows.length) return [];
+  // A transfer a checkout verified is already shown as that checkout's sale.
+  const { data: verified, error: verifiedError } = await db.from("verified_transfers").select("signature")
+    .in("signature", [...new Set(rows.map((row) => row.signature))]);
+  if (verifiedError) dbError(verifiedError);
+  const claimed = new Set((verified as { signature: string }[]).map((row) => row.signature));
+  return rows.filter((row) => !claimed.has(row.signature)).map((row) => ({
+    signature: row.signature, asset: row.asset, amount: String(row.base_units), source: row.source,
+    receivedAt: row.block_time ? new Date(row.block_time).toISOString() : null,
+  }));
 }
 
 export async function createMerchant(request: Request, input: unknown) {
@@ -439,17 +553,31 @@ export async function activity(request: Request) {
   const { data: merchant, error: merchantError } = await db.from("merchants").select("id, name, slug, recipient")
     .eq("owner_id", user.id).maybeSingle();
   if (merchantError) dbError(merchantError);
-  if (!merchant) return { merchant: null, linkedWallet: null, usdcBalance: null, activity: [] };
-  const [{ data: rows, error }, { data: link, error: linkError }, usdcBalance] = await Promise.all([
+  if (!merchant) return { merchant: null, linkedWallet: null, usdcBalance: null, solBalance: null, activity: [], deposits: [] };
+  const [{ data: rows, error }, { data: link, error: linkError }, usdcBalance, solBalance, deposits] = await Promise.all([
     db.from("payments").select("*").eq("merchant_id", merchant.id)
       .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(30),
     db.from("merchant_wallet_links").select("address").eq("merchant_id", merchant.id).maybeSingle(),
     walletBalance(merchant.recipient),
+    nativeBalance(merchant.recipient),
+    // Direct payments are additive: if they cannot be read, checkouts and balances still load.
+    directDeposits(db, merchant).catch((cause) => {
+      console.error("Direct deposits unavailable", cause instanceof Error ? cause.name : "UnknownError");
+      return [];
+    }),
   ]);
   if (error) dbError(error);
   if (linkError) dbError(linkError);
-  return { merchant, linkedWallet: link?.address ?? null, usdcBalance,
+  return { merchant, linkedWallet: link?.address ?? null, usdcBalance, solBalance, deposits,
     activity: (rows as PaymentRow[]).map((row) => ({ payment: view(row), orderReference: row.order_reference, note: null })) };
+}
+
+async function nativeBalance(address: string): Promise<string | null> {
+  try {
+    const connection = rpc();
+    if (await connection.getGenesisHash() !== devnetGenesis) return null;
+    return String(await connection.getBalance(new PublicKey(address), "finalized"));
+  } catch { return null; }
 }
 
 async function walletBalance(address: string): Promise<string | null> {

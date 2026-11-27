@@ -1,6 +1,9 @@
 "use client";
 
-import { createPaymentResultSchema, formatUsdc, merchantSchema, parseUsdc, workspaceSchema, type Activity, type Workspace } from "@devpack/contracts";
+import {
+  createPaymentResultSchema, formatAsset, formatSol, formatUsdc, merchantSchema, parseUsdc, workspaceSchema,
+  type Activity, type Deposit, type Workspace,
+} from "@devpack/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { checkoutApi, SignIn, useSolanaWallet, useVerifiedSession, WalletProvider } from "./auth";
@@ -79,11 +82,33 @@ function WorkspaceContent() {
       {storeKey && <div className="notice checkout-link">Save this server-only store key. It is shown once.<br /><code>{storeKey}</code></div>}
     </section>
     {workspace.merchant && <section className="panel">
+      <h2>Balances</h2>
+      <div className="receipt"><span>USDC</span><strong>{workspace.usdcBalance === null ? "Unavailable" : formatUsdc(workspace.usdcBalance)}</strong></div>
+      <div className="receipt"><span>SOL</span><strong>{workspace.solBalance === null ? "Unavailable" : formatSol(workspace.solBalance)}</strong></div>
+      <a className="text-link" href={"/print/" + workspace.merchant.slug} target="_blank" rel="noreferrer">Print store sign ↗</a>
+    </section>}
+    {workspace.merchant && <section className="panel">
+      <h2>Paid to your wallet</h2>
+      <p className="hint">USDC and SOL sent straight to your address, for example from the store sign.</p>
+      <DepositList items={workspace.deposits} />
+    </section>}
+    {workspace.merchant && <section className="panel">
       <h2>Recent activity</h2>
       <ReceiptList items={workspace.activity} />
       <button className="button secondary" onClick={() => void refresh()}>Refresh activity</button>
     </section>}
   </>;
+}
+
+function DepositList({ items }: { items: Deposit[] }) {
+  if (!items.length) return <p className="hint">Payments to your store sign will appear here once they are finalized.</p>;
+  return <div>{items.map((deposit) => <article className="receipt" key={deposit.signature + deposit.asset}>
+    <div><strong>Store sign payment</strong>
+      <p className="deposit-meta">{deposit.receivedAt ? new Date(deposit.receivedAt).toLocaleString() : "Finalized"}
+        {deposit.source ? " · from " + deposit.source.slice(0, 4) + "…" + deposit.source.slice(-4) : ""} · <a className="text-link" target="_blank" rel="noreferrer"
+          href={"https://explorer.solana.com/tx/" + deposit.signature + "?cluster=devnet"}>View transaction ↗</a></p>
+    </div><strong>{formatAsset(deposit.asset, deposit.amount)} {deposit.asset}</strong>
+  </article>)}</div>;
 }
 
 function ReceiptList({ items }: { items: Activity }) {

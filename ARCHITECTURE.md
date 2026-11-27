@@ -61,6 +61,16 @@ Pollar controls embedded wallet creation and signing under the configured custod
 
 Use canonical token mint addresses by cluster and integer base units end to end. Transport amounts as decimal strings and use `bigint` in TypeScript calculations. Start with USDC on the happy path. When SOL is offered on a USDC-priced order, reserve an expiring quote with the expected lamports and displayed conversion rate. Use a cluster-specific RPC read for verification. The reconciler scans known signatures and, when a signature was lost, narrows candidate transfers to the recorded payer, recipient, asset, amount, and slot window. Ambiguous matches require review. [Pollar send API](https://docs.pollar.xyz/docs/sdk-reference/pollar-core#pollarsendpaymentparams) · [Solana transfer reference](https://solana.com/developers/docs/tools/solana-pay/quickstart/transfer-requests) · [Solana transaction lookup](https://solana.com/docs/rpc/http/gettransaction)
 
+## Direct wallet payments
+
+The printed sign's QR encodes only the merchant's settlement address, so any Solana wallet can pay it in USDC or SOL for any amount. There is no checkout to attribute, so these payments are recorded as received and never matched to orders.
+
+- **Detection.** A scan lists finalized signatures for both the settlement wallet (SOL credits) and its canonical devnet USDC account (token credits, which do not include the owner address). Each address keeps a cursor at the newest processed signature. A scan fetches at most 12 transactions per address, oldest first, and the cursor moves only after the deposits are stored, so a backlog drains over later scans and an interrupted scan repeats rather than skips.
+- **Amounts.** The deposit is the balance increase Solana recorded: lamports on the wallet, or base units on the USDC account. Transactions the merchant wallet signed, failed transactions, outflows and other mints are ignored. The sender is the signer, or the USDC owner, whose balance fell the most, which skips a fee sponsor.
+- **Storage and display.** `wallet_deposits` holds one row per merchant, signature and asset, readable only by the owner and published to Realtime. Activity omits deposits whose signature a checkout already verified, so a sale appears once. A failure to read deposits leaves the rest of the activity feed working.
+- **Triggers.** The merchant activity request scans at most once every 15 seconds per merchant, and the scheduled reconcile route scans the three merchants scanned longest ago.
+- **RPC limits.** The public devnet RPC answers batched transaction lookups above about three with HTTP 429 and retries are disabled, so all verification and scanning fetch transactions one at a time. A dedicated RPC endpoint is recommended for deployment.
+
 ## Agent payment portal
 
 Expose one authenticated MCP server over Streamable HTTP at `/mcp` in the existing web deployment. The external agent runs the paid service and PayOn provides checkout creation and verified status. The buyer opens the existing hosted checkout and approves payment through Pollar. [MCP tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) · [MCP authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
