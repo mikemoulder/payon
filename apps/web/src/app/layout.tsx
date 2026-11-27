@@ -16,5 +16,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#0a0d14" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en" className={`${onest.variable} ${mono.variable}`}><body>{children}</body></html>;
+  // The theme is set before the first paint from the saved choice, else the system's, so it never flashes.
+  const theme = "(function(){var t;try{t=localStorage.getItem('payon-theme')}catch(e){}if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.dataset.theme=t})()";
+  return <html lang="en" className={`${onest.variable} ${mono.variable}`} suppressHydrationWarning>
+    <head><script dangerouslySetInnerHTML={{ __html: theme }} /></head>
+    <body>{children}</body>
+  </html>;
 }

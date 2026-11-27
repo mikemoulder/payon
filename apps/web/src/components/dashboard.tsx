@@ -10,6 +10,7 @@ import QRCode from "qrcode";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { checkoutApi, SignIn, signOut, useSolanaWallet, useVerifiedSession, WalletProvider } from "./auth";
+import { ThemeToggle } from "./theme-toggle";
 
 type View = "overview" | "payments" | "sign" | "developers";
 type Channel = "counter" | "online" | "sign";
@@ -73,7 +74,7 @@ function DashboardGate() {
 
 function Gate({ title, lead, children }: { title?: string; lead?: string; children: React.ReactNode }) {
   return <main className="gate"><section className="panel">
-    <div className="gate-brand"><Link href="/" className="wordmark">PayOn</Link><span className="env-chip"><i aria-hidden="true" /> Solana devnet</span></div>
+    <div className="gate-brand"><Link href="/" className="wordmark">PayOn</Link><span className="sitebar__end"><span className="env-chip"><i aria-hidden="true" /> Solana devnet</span><ThemeToggle /></span></div>
     {title && <div style={{ display: "grid", gap: 8 }}><h1>{title}</h1>{lead && <p className="hint">{lead}</p>}</div>}
     {children}
   </section></main>;
@@ -172,6 +173,7 @@ function App({ session, workspace, analytics, error, refresh }: {
       <div className="store-chip"><strong>{merchant.name}</strong><span><i aria-hidden="true" />Solana devnet · /s/{merchant.slug}</span></div>
       <nav className="dash-nav" aria-label="Dashboard">{nav}</nav>
       <div className="dash-side__foot">
+        <div className="dash-side__theme"><span className="hint">Theme</span><ThemeToggle /></div>
         <p className="hint">{session.user.email}</p>
         <button className="button secondary small" onClick={() => void signOut(pollar)}>Sign out</button>
       </div>

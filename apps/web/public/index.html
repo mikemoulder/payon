@@ -12,6 +12,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#060a18">
+<script>(function(){var t;try{t=localStorage.getItem('payon-theme')}catch(e){}if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t)})()</script>
 <!-- <link rel="canonical" href="https://[PayOn's domain]/"> : waits for the production domain -->
 <meta name="site-kind" content="software">
 <meta name="page-type" content="software">
@@ -51,19 +52,37 @@
 <link rel="modulepreload" href="assets/moments/lib.js">
 <link rel="modulepreload" href="assets/moments/liquid-type/moment.js">
 <style>
-/* the client's look (asked for over the kit's defaults): vivid colour, glass buttons, round corners */
+/* the client's look (asked for over the kit's defaults): two themes, glass buttons, round corners */
+html[data-theme="light"] {
+  --p-bg: #f5f7fc; --p-surface: #ffffff; --p-ink: #0c1630; --p-muted: #566079;
+  --p-accent: #1f6fff; --p-accent-ink: #ffffff; --p-action: #1f6fff; --p-action-ink: #ffffff;
+  --p-inv-bg: #0c1630; --p-inv-surface: #16203d; --p-inv-ink: #eef3ff; --p-inv-muted: #97a3c0;
+  --p-inv-accent: #4d9fff; --p-inv-accent-ink: #04122b; --p-inv-action: #4d9fff; --p-inv-action-ink: #04122b;
+  color-scheme: light;
+}
+.theme-toggle { width: 44px; height: 44px; border-radius: 999px; display: inline-grid; place-items: center; cursor: pointer; color: var(--ink);
+  background: rgb(255 255 255 / .07); border: 1px solid rgb(255 255 255 / .16); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.theme-toggle svg { width: 18px; height: 18px; }
+.theme-toggle .sun, html[data-theme="light"] .theme-toggle .moon { display: none; }
+html[data-theme="light"] .theme-toggle .sun { display: block; }
+html[data-theme="light"] .theme-toggle, html[data-theme="light"] .btn.btn--secondary, html[data-theme="light"] .pill, html[data-theme="light"] .nav__toggle {
+  background: rgb(12 22 48 / .04); border-color: rgb(12 22 48 / .12); box-shadow: inset 0 1px 0 rgb(255 255 255 / .8); }
 .btn.btn--primary { background: linear-gradient(135deg, #6cb6ff 0%, #2f7bff 55%, #19c3e6 100%); color: #04122b;
   box-shadow: 0 10px 28px -10px rgb(47 123 255 / .75), inset 0 1px 0 rgb(255 255 255 / .4); }
 .btn.btn--secondary, .pill, .nav__toggle { background: rgb(255 255 255 / .07); color: var(--ink); border: 1px solid rgb(255 255 255 / .16);
   -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%); box-shadow: inset 0 1px 0 rgb(255 255 255 / .14); }
 @media (hover: hover) { .btn.btn--secondary:hover { background: rgb(255 255 255 / .12); border-color: rgb(255 255 255 / .26); } }
 .hero--centred { background:
-  radial-gradient(55% 48% at 50% 0%, rgb(47 123 255 / .34), transparent 72%),
-  radial-gradient(34% 36% at 86% 24%, rgb(25 195 230 / .18), transparent 72%),
-  radial-gradient(30% 34% at 12% 30%, rgb(77 159 255 / .14), transparent 72%); }
-.hero--centred .hero__window { box-shadow: 0 40px 120px -40px rgb(47 123 255 / .55); background: linear-gradient(160deg, #3d6fd8, #1b3f9c 60%, #19c3e6); }
+  radial-gradient(55% 48% at 50% 0%, rgb(47 123 255 / .22), transparent 72%),
+  radial-gradient(34% 36% at 86% 24%, rgb(25 195 230 / .1), transparent 72%),
+  radial-gradient(30% 34% at 12% 30%, rgb(77 159 255 / .08), transparent 72%); }
+html[data-theme="light"] .hero--centred { background:
+  radial-gradient(55% 48% at 50% 0%, rgb(77 141 255 / .16), transparent 72%),
+  radial-gradient(34% 36% at 86% 24%, rgb(25 195 230 / .1), transparent 72%); }
+.hero--centred .hero__window { box-shadow: 0 40px 120px -48px rgb(47 123 255 / .45); background: linear-gradient(160deg, #b9cff5, #d9e6fb 55%, #c4ecf5); }
 .hero__window .ui { --u-bg: #ffffff; --u-surface: #ffffff; --u-ink: #0d1530; --u-muted: #5b6785; --u-line: rgb(13 21 48 / .1); --u-border: rgb(255 255 255 / .6); background-color: #ffffff; color: #0d1530; }
 .hero__window .ui-win__side { background: #f4f7ff; }
+html[data-theme="light"] .close--word .close__word { background-image: linear-gradient(100deg, #0c1630 0%, #1f6fff 55%, #0891b2 100%); }
 .close--word .close__word { background: linear-gradient(100deg, #eef3ff 0%, #8ec5ff 45%, #19c3e6 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .card { box-shadow: inset 0 1px 0 rgb(255 255 255 / .05); }
 
@@ -171,6 +190,10 @@
       <div class="nav__item"><a class="nav__link" href="#questions">Questions</a></div>
     </nav>
     <div class="nav__actions">
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme">
+        <svg class="moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M16.5 12.3A7 7 0 0 1 7.7 3.5 7 7 0 1 0 16.5 12.3Z" stroke-linejoin="round"/></svg>
+        <svg class="sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10" cy="10" r="3.6"/><path d="M10 1.8v2M10 16.2v2M1.8 10h2M16.2 10h2M4.2 4.2l1.4 1.4M14.4 14.4l1.4 1.4M4.2 15.8l1.4-1.4M14.4 5.6l1.4-1.4" stroke-linecap="round"/></svg>
+      </button>
       <a class="nav__link" href="/dashboard">Sign in</a>
       <a class="btn btn--primary" href="/dashboard">Create a store</a>
     </div>
@@ -189,7 +212,7 @@
         <p class="hero__lead">A QR sign for the counter, checkout links for your store, and one ledger that marks a sale paid once its transfer is final.</p>
         <div class="btn-row"><a class="btn btn--primary" href="/dashboard">Create a store</a><a class="btn btn--secondary" href="#developers">See the checkout SDK</a></div>
       </div>
-      <div class="hero__window" data-fx="painterly-landscape" data-fx-seed="7" data-fx-palette='{"bg":"#3d6fd8","accent":"#19c3e6"}' data-fx-params='{"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62}' role="img" aria-label="The PayOn ledger: counter, online and store sign payments beside an open 4.50 USDC receipt and its transfer checks" data-ui-pause-host>
+      <div class="hero__window" data-fx="painterly-landscape" data-fx-seed="7" data-fx-palette='{"bg":"#b9cff5","accent":"#bfe8f3"}' data-fx-params='{"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62}' role="img" aria-label="The PayOn ledger: counter, online and store sign payments beside an open 4.50 USDC receipt and its transfer checks" data-ui-pause-host>
         <div class="ly-piece ui app" aria-hidden="true">
           <div class="app__pane app__pane--list">
             <div class="ui ui-panel ui-win" data-ui="window" data-ui-still data-open="Confirming" data-work="Checking" data-done="Paid">
@@ -267,7 +290,7 @@
           <article class="card card--row span-6 m-nolift">
             <h3>Takes USDC or SOL at the counter</h3>
             <p>The printed sign holds your wallet address. Customers scan it with Phantom, Solflare or any Solana wallet.</p>
-            <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="11" data-fx-palette='{"bg":"#2f6fe0","surface":"#5a95f5","ink":"#0b1a3a","accent":"#19c3e6"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
+            <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="11" data-fx-palette='{"bg":"#c9dafb","surface":"#e4ecfd","ink":"#13234a","accent":"#6d9cf2"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
               <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:380px;--ax:32px;--ay:calc(100% - 180px);--ay-sm:calc(100% - 180px)" data-ui-loop>
                 <div class="ui ui-notify" data-ui="notify">
                   <ul class="ui-notify__list" data-notify-list>
@@ -282,7 +305,7 @@
           <article class="card card--row span-6 m-nolift">
             <h3>Charges an exact amount per order</h3>
             <p>Each checkout carries its own reference, so the transfer that pays it is found on chain without a sign-in.</p>
-            <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="23" data-fx-palette='{"bg":"#5aa8ff","surface":"#9ccbff","ink":"#0b1a3a","accent":"#1b4fd0"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
+            <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="23" data-fx-palette='{"bg":"#cfe4f6","surface":"#e7f1fb","ink":"#14283c","accent":"#5f9fd6"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
               <div class="dg" data-diagram data-dg-still><script type="application/json">{"layout": "fanin", "alt": "Phantom, Solflare, Backpack and a Pollar email wallet can each pay the one checkout for order shop-1042.", "sources": [{"label": "Phantom", "icon": "ui:smartphone", "sub": "QR"}, {"label": "Solflare", "icon": "ui:smartphone", "sub": "Link"}, {"label": "Backpack", "icon": "ui:smartphone", "sub": "QR"}, {"label": "Pollar", "icon": "ui:mail-check", "sub": "Email"}], "target": {"label": "shop-1042", "icon": "ui:receipt", "meta": "12.00 USDC"}, "then": {"label": "Paid", "icon": "ui:check", "meta": "final"}}</script></div>
             </div>
           </article>
@@ -292,7 +315,7 @@
         <article class="card card--row span-6 m-nolift">
           <h3>Lets buyers pay with an email</h3>
           <p>Buyers without a wallet sign in with Pollar, which creates their Solana wallet in the same step.</p>
-          <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="37" data-fx-palette='{"bg":"#14b8a6","surface":"#5eead4","ink":"#062b28","accent":"#0e7490"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
+          <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="37" data-fx-palette='{"bg":"#cdeee5","surface":"#e5f7f2","ink":"#0f2f29","accent":"#4fb59c"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
             <div class="stage"><div class="at-rise fit" style="--fit-max:340px;--ax:max(24px, 50% - 170px);--ay:40px">
               <div class="ui ui-panel ui-checks" data-ui="checklist">
                 <div class="ui-checks__head">
@@ -314,7 +337,7 @@
         <article class="card card--row span-6 m-nolift">
           <h3>Holds unclear payments for review</h3>
           <p>A wrong amount, or a second payment to one checkout, waits for you instead of passing as paid.</p>
-          <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="41" data-fx-palette='{"bg":"#f0a93b","surface":"#f7c873","ink":"#2a1a04","accent":"#b45309"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
+          <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="41" data-fx-palette='{"bg":"#f4e2c4","surface":"#faf0de","ink":"#33240c","accent":"#d79a3c"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
             <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:380px;--ax:32px;--ay:calc(100% - 180px);--ay-sm:calc(100% - 180px)">
               <div class="ui ui-notify" data-ui="notify">
                 <ul class="ui-notify__list" data-notify-list>
@@ -397,7 +420,7 @@
         <div class="span-5">
           <div class="section-head"><h2 id="questions-h">Questions from merchants</h2>
           <p>What a store asks before it prints its first sign.</p></div>
-          <div class="panel firstsale" data-fx="grain-gradient" data-fx-seed="53" data-fx-palette='{"bg":"#19c3e6","surface":"#7ee3f5","ink":"#04232b","accent":"#0e7490"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
+          <div class="panel firstsale" data-fx="grain-gradient" data-fx-seed="53" data-fx-palette='{"bg":"#cdebf3","surface":"#e6f5f9","ink":"#0d2a33","accent":"#4eb3cc"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
             <div class="stage"><div class="at-rise fit" style="--fit-max:340px;--ax:max(24px, 50% - 170px);--ay:40px">
               <div class="ui ui-panel ui-checks" data-ui="checklist" data-ui-still>
                 <div class="ui-checks__head">
@@ -456,6 +479,23 @@
   </div>
 </footer>
 
+<script>
+  // The theme switch: the choice is kept for the site and the dashboard (same key), else the system's.
+  document.querySelectorAll('[data-theme-toggle]').forEach(function (button) {
+    var sync = function () {
+      var light = document.documentElement.getAttribute('data-theme') === 'light';
+      button.setAttribute('aria-label', light ? 'Switch to dark theme' : 'Switch to light theme');
+      button.setAttribute('aria-pressed', String(light));
+    };
+    sync();
+    button.addEventListener('click', function () {
+      var next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem('payon-theme', next); } catch (e) {}
+      sync();
+    });
+  });
+</script>
 <script type="module" src="assets/system.js"></script>
 <script type="module" src="assets/motion/motion.js"></script>
 <script type="module" src="assets/layout/layout.js"></script>
