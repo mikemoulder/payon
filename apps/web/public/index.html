@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-type="software" data-radius="round" data-ground="sky" data-buttons="pill" data-motion>
+<html lang="en" data-type="software" data-radius="round" data-ground="sand" data-buttons="pill" data-motion>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,7 +11,7 @@
 <meta property="og:image" content="share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#060a18">
+<meta name="theme-color" content="#050505">
 <script>(function(){var t;try{t=localStorage.getItem('payon-theme')}catch(e){}if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t)})()</script>
 <!-- <link rel="canonical" href="https://[PayOn's domain]/"> : waits for the production domain -->
 <meta name="site-kind" content="software">
@@ -27,10 +27,10 @@
 <link rel="stylesheet" href="assets/icons/icon.css">
 <style>
 :root {
-  --p-bg: #060a18; --p-surface: #0f1730; --p-ink: #eef3ff; --p-muted: #97a3c0;
-  --p-accent: #4d9fff; --p-accent-ink: #04122b; --p-action: #4d9fff; --p-action-ink: #04122b;
-  --p-inv-bg: #e9edf3; --p-inv-surface: #d7dbe1; --p-inv-ink: #0a0d14; --p-inv-muted: #54575f;
-  --p-inv-accent: #0a0d14; --p-inv-accent-ink: #e9edf3; --p-inv-action: #0a0d14; --p-inv-action-ink: #e9edf3;
+  --p-bg: #050505; --p-surface: #111111; --p-ink: #f5f5f5; --p-muted: #a3a3a3;
+  --p-accent: #ffffff; --p-accent-ink: #050505; --p-action: #ffffff; --p-action-ink: #050505;
+  --p-inv-bg: #f4f4f4; --p-inv-surface: #e6e6e6; --p-inv-ink: #050505; --p-inv-muted: #555555;
+  --p-inv-accent: #050505; --p-inv-accent-ink: #f4f4f4; --p-inv-action: #050505; --p-inv-action-ink: #f4f4f4;
   --font-display: "Onest", system-ui, sans-serif;
   --font-text: "Onest", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -54,10 +54,10 @@
 <style>
 /* the client's look (asked for over the kit's defaults): two themes, glass buttons, round corners */
 html[data-theme="light"] {
-  --p-bg: #f5f7fc; --p-surface: #ffffff; --p-ink: #0c1630; --p-muted: #566079;
-  --p-accent: #1f6fff; --p-accent-ink: #ffffff; --p-action: #1f6fff; --p-action-ink: #ffffff;
-  --p-inv-bg: #0c1630; --p-inv-surface: #16203d; --p-inv-ink: #eef3ff; --p-inv-muted: #97a3c0;
-  --p-inv-accent: #4d9fff; --p-inv-accent-ink: #04122b; --p-inv-action: #4d9fff; --p-inv-action-ink: #04122b;
+  --p-bg: #fafafa; --p-surface: #ffffff; --p-ink: #0a0a0a; --p-muted: #5c5c5c;
+  --p-accent: #0a0a0a; --p-accent-ink: #ffffff; --p-action: #0a0a0a; --p-action-ink: #ffffff;
+  --p-inv-bg: #0a0a0a; --p-inv-surface: #161616; --p-inv-ink: #f5f5f5; --p-inv-muted: #a3a3a3;
+  --p-inv-accent: #ffffff; --p-inv-accent-ink: #0a0a0a; --p-inv-action: #ffffff; --p-inv-action-ink: #0a0a0a;
   color-scheme: light;
 }
 .theme-toggle { width: 44px; height: 44px; border-radius: 999px; display: inline-grid; place-items: center; cursor: pointer; color: var(--ink);
@@ -66,24 +66,23 @@ html[data-theme="light"] {
 .theme-toggle .sun, html[data-theme="light"] .theme-toggle .moon { display: none; }
 html[data-theme="light"] .theme-toggle .sun { display: block; }
 html[data-theme="light"] .theme-toggle, html[data-theme="light"] .btn.btn--secondary, html[data-theme="light"] .pill, html[data-theme="light"] .nav__toggle {
-  background: rgb(12 22 48 / .04); border-color: rgb(12 22 48 / .12); box-shadow: inset 0 1px 0 rgb(255 255 255 / .8); }
-.btn.btn--primary { background: linear-gradient(135deg, #6cb6ff 0%, #2f7bff 55%, #19c3e6 100%); color: #04122b;
-  box-shadow: 0 10px 28px -10px rgb(47 123 255 / .75), inset 0 1px 0 rgb(255 255 255 / .4); }
+  background: rgb(0 0 0 / .04); border-color: rgb(0 0 0 / .12); box-shadow: inset 0 1px 0 rgb(255 255 255 / .8); }
+.btn.btn--primary { background: linear-gradient(180deg, #ffffff, #d9d9d9); color: #050505;
+  box-shadow: 0 10px 30px -12px rgb(255 255 255 / .35), inset 0 1px 0 rgb(255 255 255 / .9); }
+html[data-theme="light"] .btn.btn--primary { background: linear-gradient(180deg, #2b2b2b, #050505); color: #ffffff;
+  box-shadow: 0 10px 28px -12px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .18); }
 .btn.btn--secondary, .pill, .nav__toggle { background: rgb(255 255 255 / .07); color: var(--ink); border: 1px solid rgb(255 255 255 / .16);
   -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%); box-shadow: inset 0 1px 0 rgb(255 255 255 / .14); }
 @media (hover: hover) { .btn.btn--secondary:hover { background: rgb(255 255 255 / .12); border-color: rgb(255 255 255 / .26); } }
 .hero--centred { background:
-  radial-gradient(55% 48% at 50% 0%, rgb(47 123 255 / .22), transparent 72%),
-  radial-gradient(34% 36% at 86% 24%, rgb(25 195 230 / .1), transparent 72%),
-  radial-gradient(30% 34% at 12% 30%, rgb(77 159 255 / .08), transparent 72%); }
-html[data-theme="light"] .hero--centred { background:
-  radial-gradient(55% 48% at 50% 0%, rgb(77 141 255 / .16), transparent 72%),
-  radial-gradient(34% 36% at 86% 24%, rgb(25 195 230 / .1), transparent 72%); }
-.hero--centred .hero__window { box-shadow: 0 40px 120px -48px rgb(47 123 255 / .45); background: linear-gradient(160deg, #b9cff5, #d9e6fb 55%, #c4ecf5); }
-.hero__window .ui { --u-bg: #ffffff; --u-surface: #ffffff; --u-ink: #0d1530; --u-muted: #5b6785; --u-line: rgb(13 21 48 / .1); --u-border: rgb(255 255 255 / .6); background-color: #ffffff; color: #0d1530; }
-.hero__window .ui-win__side { background: #f4f7ff; }
-html[data-theme="light"] .close--word .close__word { background-image: linear-gradient(100deg, #0c1630 0%, #1f6fff 55%, #0891b2 100%); }
-.close--word .close__word { background: linear-gradient(100deg, #eef3ff 0%, #8ec5ff 45%, #19c3e6 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  radial-gradient(55% 46% at 50% 0%, rgb(255 255 255 / .1), transparent 72%),
+  radial-gradient(30% 32% at 86% 26%, rgb(255 255 255 / .04), transparent 72%); }
+html[data-theme="light"] .hero--centred { background: radial-gradient(55% 46% at 50% 0%, rgb(0 0 0 / .05), transparent 72%); }
+.hero--centred .hero__window { box-shadow: 0 40px 120px -48px rgb(0 0 0 / .6); background: linear-gradient(160deg, #cfcfcf, #ececec 55%, #d8d6d2); }
+.hero__window .ui { --u-bg: #ffffff; --u-surface: #ffffff; --u-ink: #0a0a0a; --u-muted: #5c5c5c; --u-line: rgb(0 0 0 / .09); --u-border: rgb(255 255 255 / .6); background-color: #ffffff; color: #0d1530; }
+.hero__window .ui-win__side { background: #f5f5f5; }
+html[data-theme="light"] .close--word .close__word { background-image: linear-gradient(100deg, #0a0a0a 0%, #3a3a3a 55%, #8a8a8a 100%); }
+.close--word .close__word { background: linear-gradient(100deg, #ffffff 0%, #d4d4d4 50%, #7a7a7a 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .card { box-shadow: inset 0 1px 0 rgb(255 255 255 / .05); }
 
 /* page CSS: only what sits inside a visual, and one --p-h per card group */
@@ -212,7 +211,7 @@ html[data-theme="light"] .close--word .close__word { background-image: linear-gr
         <p class="hero__lead">A QR sign for the counter, checkout links for your store, and one ledger that marks a sale paid once its transfer is final.</p>
         <div class="btn-row"><a class="btn btn--primary" href="/dashboard">Create a store</a><a class="btn btn--secondary" href="#developers">See the checkout SDK</a></div>
       </div>
-      <div class="hero__window" data-fx="painterly-landscape" data-fx-seed="7" data-fx-palette='{"bg":"#b9cff5","accent":"#bfe8f3"}' data-fx-params='{"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62}' role="img" aria-label="The PayOn ledger: counter, online and store sign payments beside an open 4.50 USDC receipt and its transfer checks" data-ui-pause-host>
+      <div class="hero__window" data-fx="painterly-landscape" data-fx-seed="7" data-fx-palette='{"bg":"#c4c4c4","accent":"#e4e2de"}' data-fx-params='{"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62}' role="img" aria-label="The PayOn ledger: counter, online and store sign payments beside an open 4.50 USDC receipt and its transfer checks" data-ui-pause-host>
         <div class="ly-piece ui app" aria-hidden="true">
           <div class="app__pane app__pane--list">
             <div class="ui ui-panel ui-win" data-ui="window" data-ui-still data-open="Confirming" data-work="Checking" data-done="Paid">
@@ -237,11 +236,11 @@ html[data-theme="light"] .close--word .close__word { background-image: linear-gr
                   <ul class="ui-win__rows">
                     <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">CT</span><span class="ui-win__who">Counter sale</span><span class="ui-win__sub">4.50 USDC · 5Ezr…4UJe</span><span class="ui-win__st is-done" data-st>Paid</span><span class="ui-win__age">1m</span></li>
                     <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">ON</span><span class="ui-win__who">shop-1042</span><span class="ui-win__sub">12.00 USDC · C1Ka…7GEv</span><span class="ui-win__st is-done" data-st>Paid</span><span class="ui-win__age">4m</span></li>
-                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">QR</span><span class="ui-win__who">Store sign</span><span class="ui-win__sub">0.25 SOL · HXvf…pxEB</span><span class="ui-win__st is-done" data-st>Paid</span><span class="ui-win__age">9m</span></li>
+                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">QR</span><span class="ui-win__who">Store sign</span><span class="ui-win__sub">0.25 SOL · HXvf…pxEB</span><span class="ui-win__st is-done" data-st>Paid</span><span class="ui-win__age">9m</span></li>
                     <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">ON</span><span class="ui-win__who">shop-1043</span><span class="ui-win__sub">8.75 USDC · JA8d…37fx</span><span class="ui-win__st" data-st>Confirming</span><span class="ui-win__age">11m</span></li>
                     <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">CT</span><span class="ui-win__who">Counter sale</span><span class="ui-win__sub">3.20 USDC · A9qZ…dQkq</span><span class="ui-win__st is-done" data-st>Paid</span><span class="ui-win__age">16m</span></li>
                     <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">ON</span><span class="ui-win__who">shop-1045</span><span class="ui-win__sub">11.50 of 12.00 USDC</span><span class="ui-win__st is-you" data-st>Review</span><span class="ui-win__age">22m</span></li>
-                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">QR</span><span class="ui-win__who">Store sign</span><span class="ui-win__sub">6.00 USDC · 5Ezr…4UJe</span><span class="ui-win__st is-done" data-st>Paid</span><span class="ui-win__age">31m</span></li>
+                    <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">QR</span><span class="ui-win__who">Store sign</span><span class="ui-win__sub">6.00 USDC · 5Ezr…4UJe</span><span class="ui-win__st is-done" data-st>Paid</span><span class="ui-win__age">31m</span></li>
                     <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">CT</span><span class="ui-win__who">Counter sale</span><span class="ui-win__sub">2.80 USDC · HXvf…pxEB</span><span class="ui-win__st is-done" data-st>Paid</span><span class="ui-win__age">38m</span></li>
                     <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">ON</span><span class="ui-win__who">shop-1040</span><span class="ui-win__sub">24.00 USDC · C1Ka…7GEv</span><span class="ui-win__st is-done" data-st>Paid</span><span class="ui-win__age">52m</span></li>
                     <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">CT</span><span class="ui-win__who">Counter sale</span><span class="ui-win__sub">5.10 USDC · JA8d…37fx</span><span class="ui-win__st is-done" data-st>Paid</span><span class="ui-win__age">1h</span></li>
@@ -290,7 +289,7 @@ html[data-theme="light"] .close--word .close__word { background-image: linear-gr
           <article class="card card--row span-6 m-nolift">
             <h3>Takes USDC or SOL at the counter</h3>
             <p>The printed sign holds your wallet address. Customers scan it with Phantom, Solflare or any Solana wallet.</p>
-            <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="11" data-fx-palette='{"bg":"#c9dafb","surface":"#e4ecfd","ink":"#13234a","accent":"#6d9cf2"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
+            <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="11" data-fx-palette='{"bg":"#d2d2d2","surface":"#ebebeb","ink":"#111111","accent":"#8c8c8c"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
               <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:380px;--ax:32px;--ay:calc(100% - 180px);--ay-sm:calc(100% - 180px)" data-ui-loop>
                 <div class="ui ui-notify" data-ui="notify">
                   <ul class="ui-notify__list" data-notify-list>
@@ -305,7 +304,7 @@ html[data-theme="light"] .close--word .close__word { background-image: linear-gr
           <article class="card card--row span-6 m-nolift">
             <h3>Charges an exact amount per order</h3>
             <p>Each checkout carries its own reference, so the transfer that pays it is found on chain without a sign-in.</p>
-            <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="23" data-fx-palette='{"bg":"#cfe4f6","surface":"#e7f1fb","ink":"#14283c","accent":"#5f9fd6"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
+            <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="23" data-fx-palette='{"bg":"#dcdad6","surface":"#efeeeb","ink":"#151412","accent":"#9a968f"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
               <div class="dg" data-diagram data-dg-still><script type="application/json">{"layout": "fanin", "alt": "Phantom, Solflare, Backpack and a Pollar email wallet can each pay the one checkout for order shop-1042.", "sources": [{"label": "Phantom", "icon": "ui:smartphone", "sub": "QR"}, {"label": "Solflare", "icon": "ui:smartphone", "sub": "Link"}, {"label": "Backpack", "icon": "ui:smartphone", "sub": "QR"}, {"label": "Pollar", "icon": "ui:mail-check", "sub": "Email"}], "target": {"label": "shop-1042", "icon": "ui:receipt", "meta": "12.00 USDC"}, "then": {"label": "Paid", "icon": "ui:check", "meta": "final"}}</script></div>
             </div>
           </article>
@@ -315,7 +314,7 @@ html[data-theme="light"] .close--word .close__word { background-image: linear-gr
         <article class="card card--row span-6 m-nolift">
           <h3>Lets buyers pay with an email</h3>
           <p>Buyers without a wallet sign in with Pollar, which creates their Solana wallet in the same step.</p>
-          <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="37" data-fx-palette='{"bg":"#cdeee5","surface":"#e5f7f2","ink":"#0f2f29","accent":"#4fb59c"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
+          <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="37" data-fx-palette='{"bg":"#d6d6d6","surface":"#ededed","ink":"#111111","accent":"#7d7d7d"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
             <div class="stage"><div class="at-rise fit" style="--fit-max:340px;--ax:max(24px, 50% - 170px);--ay:40px">
               <div class="ui ui-panel ui-checks" data-ui="checklist">
                 <div class="ui-checks__head">
@@ -337,7 +336,7 @@ html[data-theme="light"] .close--word .close__word { background-image: linear-gr
         <article class="card card--row span-6 m-nolift">
           <h3>Holds unclear payments for review</h3>
           <p>A wrong amount, or a second payment to one checkout, waits for you instead of passing as paid.</p>
-          <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="41" data-fx-palette='{"bg":"#f4e2c4","surface":"#faf0de","ink":"#33240c","accent":"#d79a3c"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
+          <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="41" data-fx-palette='{"bg":"#e0dbd2","surface":"#f2efe9","ink":"#1c1813","accent":"#a39a8b"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
             <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:380px;--ax:32px;--ay:calc(100% - 180px);--ay-sm:calc(100% - 180px)">
               <div class="ui ui-notify" data-ui="notify">
                 <ul class="ui-notify__list" data-notify-list>
@@ -420,7 +419,7 @@ html[data-theme="light"] .close--word .close__word { background-image: linear-gr
         <div class="span-5">
           <div class="section-head"><h2 id="questions-h">Questions from merchants</h2>
           <p>What a store asks before it prints its first sign.</p></div>
-          <div class="panel firstsale" data-fx="grain-gradient" data-fx-seed="53" data-fx-palette='{"bg":"#cdebf3","surface":"#e6f5f9","ink":"#0d2a33","accent":"#4eb3cc"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
+          <div class="panel firstsale" data-fx="grain-gradient" data-fx-seed="53" data-fx-palette='{"bg":"#d9d9d9","surface":"#eeeeee","ink":"#111111","accent":"#888888"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
             <div class="stage"><div class="at-rise fit" style="--fit-max:340px;--ax:max(24px, 50% - 170px);--ay:40px">
               <div class="ui ui-panel ui-checks" data-ui="checklist" data-ui-still>
                 <div class="ui-checks__head">
