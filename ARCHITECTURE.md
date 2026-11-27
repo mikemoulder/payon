@@ -126,6 +126,7 @@ For acceptance, use a real external MCP client to create one checkout, repeat th
 | `POST /api/v1/payments/{id}/solana-pay` | Checkout token only. Reserves, or returns the existing, Solana Pay attempt and its `solana:` transfer request. |
 | `POST /api/v1/payments/{id}/solana-pay/verify` | Checkout token only. Looks up the reference on chain at most once every three seconds per attempt and returns `PaymentView`. |
 | `GET /api/v1/merchant/activity` | Merchant-scoped, cursor-paginated receipt and settlement feed. Read actual wallet balances through the Pollar wallet interface, with a timestamp and an unavailable state. |
+| `GET /api/v1/merchant/analytics` | Merchant session. Thirty days of paid checkouts and recorded wallet deposits: USDC per day, per channel (counter, online, store sign), SOL received apart from USDC, and paid, review, pending and deposit counts. A deposit that paid a checkout counts once. |
 
 Keep `PaymentView` to ID, merchant display name, channel, price, currency, expiry and status, plus an explorer link when appropriate. Add fields such as private notes only to the merchant receipt. `PaymentAttempt` adds cluster, payer, recipient, token, exact base units and expiry. The store SDK wraps create and get. Use a stable creation idempotency key for an online order and fulfill that order only once, even if a status response is delivered repeatedly. If outbound store webhooks are added later, emit signed events after the verified transfer commits, with retry and deduplication. Checkout creation and polling cover the initial integration.
 

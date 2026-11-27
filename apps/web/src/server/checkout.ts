@@ -133,7 +133,7 @@ function dbError(error: { code: string; message: string } | null): never {
 
 type PaymentRow = {
   id: string; merchant_name: string; base_units: number; channel: string; expires_at: string;
-  status: string; signature: string | null; order_reference: string | null;
+  status: string; signature: string | null; order_reference: string | null; created_at?: string;
 };
 function view(row: PaymentRow) {
   const status = row.status === "open" && new Date(row.expires_at).getTime() <= Date.now() ? "expired" : row.status;
@@ -569,7 +569,78 @@ export async function activity(request: Request) {
   if (error) dbError(error);
   if (linkError) dbError(linkError);
   return { merchant, linkedWallet: link?.address ?? null, usdcBalance, solBalance, deposits,
-    activity: (rows as PaymentRow[]).map((row) => ({ payment: view(row), orderReference: row.order_reference, note: null })) };
+    activity: (rows as PaymentRow[]).map((row) => ({
+      payment: view(row), orderReference: row.order_reference, note: null,
+      createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
+    })) };
+}
+
+const analyticsDays = 30;
+
+/**
+ * Thirty days of what the merchant actually received, for the dashboard charts. Paid checkouts
+ * count on the day they were created; wallet deposits on their block time. A deposit whose
+ * signature already paid a checkout counts once, as that checkout. SOL is reported apart from
+ * USDC: the two never share an axis.
+ */
+export async function analytics(request: Request) {
+  const user = await requireUser(request);
+  const db = database();
+  const { data: merchant, error: merchantError } = await db.from("merchants").select("id").eq("owner_id", user.id).maybeSingle();
+  if (merchantError) dbError(merchantError);
+  if (!merchant) throw new CheckoutError(404, "Set up your merchant account first.");
+  const start = new Date();
+  start.setUTCHours(0, 0, 0, 0);
+  start.setUTCDate(start.getUTCDate() - (analyticsDays - 1));
+  const since = start.toISOString();
+
+  const [{ data: payments, error }, { data: deposits, error: depositError }] = await Promise.all([
+    db.from("payments").select("channel, base_units, status, signature, created_at").eq("merchant_id", merchant.id).gte("created_at", since),
+    db.from("wallet_deposits").select("signature, asset, base_units, block_time, recorded_at").eq("merchant_id", merchant.id).gte("recorded_at", since),
+  ]);
+  if (error) dbError(error);
+  // The deposits table may be missing on a database without migration 0003: the charts then show checkouts only.
+  const depositRows = depositError ? [] : (deposits as { signature: string; asset: "USDC" | "SOL"; base_units: string | number; block_time: string | null; recorded_at: string }[]);
+
+  const days = new Map<string, { usdc: bigint; sales: number }>();
+  for (let i = 0; i < analyticsDays; i++) {
+    const day = new Date(start.getTime() + i * 86_400_000).toISOString().slice(0, 10);
+    days.set(day, { usdc: 0n, sales: 0 });
+  }
+  const channels = { counter: 0n, online: 0n, sign: 0n };
+  const counts = { paid: 0, review: 0, pending: 0, deposits: 0 };
+  let solReceived = 0n;
+  const checkoutSignatures = new Set<string>();
+
+  for (const row of payments as { channel: "counter" | "online"; base_units: number | string; status: string; signature: string | null; created_at: string }[]) {
+    if (row.status === "review") counts.review++;
+    if (row.status === "open" || row.status === "confirming") counts.pending++;
+    if (row.status !== "paid") continue;
+    counts.paid++;
+    if (row.signature) checkoutSignatures.add(row.signature);
+    const amount = BigInt(row.base_units);
+    channels[row.channel] += amount;
+    const day = days.get(row.created_at.slice(0, 10));
+    if (day) { day.usdc += amount; day.sales++; }
+  }
+  for (const row of depositRows) {
+    if (checkoutSignatures.has(row.signature)) continue;
+    counts.deposits++;
+    const amount = BigInt(row.base_units);
+    if (row.asset === "SOL") { solReceived += amount; continue; }
+    channels.sign += amount;
+    const day = days.get(new Date(row.block_time ?? row.recorded_at).toISOString().slice(0, 10));
+    if (day) { day.usdc += amount; day.sales++; }
+  }
+
+  return {
+    since,
+    days: [...days].map(([date, value]) => ({ date, usdc: value.usdc.toString(), sales: value.sales })),
+    channels: { counter: channels.counter.toString(), online: channels.online.toString(), sign: channels.sign.toString() },
+    usdcReceived: (channels.counter + channels.online + channels.sign).toString(),
+    solReceived: solReceived.toString(),
+    counts,
+  };
 }
 
 async function nativeBalance(address: string): Promise<string | null> {

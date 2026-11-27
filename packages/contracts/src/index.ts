@@ -46,6 +46,7 @@ export const activitySchema = z.array(z.strictObject({
   payment: paymentViewSchema,
   orderReference: z.string().nullable(),
   note: z.string().nullable(),
+  createdAt: z.iso.datetime({ offset: true }).optional(),
 }));
 export type Activity = z.infer<typeof activitySchema>;
 
@@ -102,6 +103,22 @@ export const workspaceSchema = z.object({
 });
 
 export type Workspace = z.infer<typeof workspaceSchema>;
+
+const baseUnitsSchema = z.string().regex(/^[0-9]+$/);
+
+/** Thirty days of verified receipts for the merchant dashboard. Amounts are integer base units. */
+export const analyticsSchema = z.strictObject({
+  since: z.iso.datetime({ offset: true }),
+  days: z.array(z.strictObject({ date: z.iso.date(), usdc: baseUnitsSchema, sales: z.number().int().nonnegative() })),
+  channels: z.strictObject({ counter: baseUnitsSchema, online: baseUnitsSchema, sign: baseUnitsSchema }),
+  usdcReceived: baseUnitsSchema,
+  solReceived: baseUnitsSchema,
+  counts: z.strictObject({
+    paid: z.number().int().nonnegative(), review: z.number().int().nonnegative(),
+    pending: z.number().int().nonnegative(), deposits: z.number().int().nonnegative(),
+  }),
+});
+export type Analytics = z.infer<typeof analyticsSchema>;
 
 export const solanaPayRequestSchema = z.strictObject({
   reference: addressSchema,

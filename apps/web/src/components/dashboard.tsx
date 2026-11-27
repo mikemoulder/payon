@@ -1,0 +1,466 @@
+"use client";
+
+import {
+  analyticsSchema, createPaymentResultSchema, formatAsset, formatSol, formatUsdc, merchantSchema, parseUsdc, workspaceSchema,
+  type Analytics, type Workspace,
+} from "@devpack/contracts";
+import type { Session } from "@supabase/supabase-js";
+import Link from "next/link";
+import QRCode from "qrcode";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { z } from "zod";
+import { checkoutApi, SignIn, signOut, useSolanaWallet, useVerifiedSession, WalletProvider } from "./auth";
+
+type View = "overview" | "payments" | "sign" | "developers";
+type Channel = "counter" | "online" | "sign";
+type Row = {
+  key: string; label: string; sub: string; channel: Channel; amount: string; asset: "USDC" | "SOL";
+  status: string; at: string | null; signature: string | null;
+};
+
+const channelName: Record<Channel, string> = { counter: "Counter", online: "Online", sign: "Store sign" };
+const channelColor: Record<Channel, string> = { counter: "var(--series-counter)", online: "var(--series-online)", sign: "var(--series-sign)" };
+const statusName: Record<string, string> = { paid: "Paid", open: "Open", confirming: "Confirming", expired: "Expired", review: "Needs review" };
+const explorer = (signature: string) => `https://explorer.solana.com/tx/${signature}?cluster=devnet`;
+const short = (value: string) => value.length > 12 ? value.slice(0, 4) + "…" + value.slice(-4) : value;
+const usdcNumber = (baseUnits: string) => Number(baseUnits) / 1e6;
+
+/** Exported for the chart QA render only; the dashboard uses it through Overview. */
+export { DailyChart, ChannelSplit };
+
+export function Dashboard() {
+  return <WalletProvider><DashboardGate /></WalletProvider>;
+}
+
+function DashboardGate() {
+  const session = useVerifiedSession();
+  const [workspace, setWorkspace] = useState<Workspace>();
+  const [analytics, setAnalytics] = useState<Analytics | null>(null);
+  const [error, setError] = useState("");
+  const busy = useRef(false);
+
+  const refresh = useCallback(async () => {
+    if (!session || busy.current) return;
+    busy.current = true;
+    try {
+      const next = workspaceSchema.parse(await checkoutApi("/api/v1/merchant/activity", session));
+      setWorkspace(next);
+      setError("");
+      if (next.merchant) setAnalytics(analyticsSchema.parse(await checkoutApi("/api/v1/merchant/analytics", session)));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The dashboard could not load.");
+    } finally { busy.current = false; }
+  }, [session]);
+
+  // Fresh on load, on focus and every 15 seconds while the tab is visible.
+  useEffect(() => {
+    void refresh();
+    const tick = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 15_000);
+    const onFocus = () => void refresh();
+    window.addEventListener("focus", onFocus);
+    return () => { clearInterval(tick); window.removeEventListener("focus", onFocus); };
+  }, [refresh]);
+
+  if (session === undefined) return <Gate><p role="status" className="hint">Checking your session…</p></Gate>;
+  if (!session) return <Gate title="Sign in to PayOn" lead="Your store, its payments and its sign, in one place."><SignIn /></Gate>;
+  if (!workspace) return <Gate title="Loading your store">
+    {error ? <><p role="alert" className="notice error">{error}</p><button className="button secondary" onClick={() => void refresh()}>Try again</button></>
+      : <p role="status" className="hint">Reading payments from your store…</p>}
+  </Gate>;
+  if (!workspace.merchant) return <Setup session={session} onCreated={refresh} />;
+  return <App session={session} workspace={workspace} analytics={analytics} error={error} refresh={refresh} />;
+}
+
+function Gate({ title, lead, children }: { title?: string; lead?: string; children: React.ReactNode }) {
+  return <main className="gate"><section className="panel">
+    <div className="gate-brand"><Link href="/" className="wordmark">PayOn</Link><span className="env-chip"><i aria-hidden="true" /> Solana devnet</span></div>
+    {title && <div style={{ display: "grid", gap: 8 }}><h1>{title}</h1>{lead && <p className="hint">{lead}</p>}</div>}
+    {children}
+  </section></main>;
+}
+
+/** "Rex Coffee & Co." -> "rex-coffee-co", matching the server's slug rule. */
+function slugFrom(name: string) {
+  return name.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 63);
+}
+
+function Setup({ session, onCreated }: { session: Session; onCreated: () => Promise<void> }) {
+  const { pollar, address } = useSolanaWallet();
+  const [name, setName] = useState("");
+  const [slug, setSlug] = useState("");
+  const [slugEdited, setSlugEdited] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [storeKey, setStoreKey] = useState("");
+
+  async function create(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy || !address) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = merchantSchema.extend({ storeKey: z.string() }).parse(await checkoutApi("/api/v1/merchant", session, {
+        method: "POST", body: JSON.stringify({ name, slug, wallet: address }),
+      }));
+      setStoreKey(result.storeKey);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The store could not be created.");
+    } finally { setBusy(false); }
+  }
+
+  if (storeKey) return <Gate title="Your store is ready" lead="Save the store key now. Your store's server uses it to create checkouts, and PayOn shows it only once.">
+    <div className="copy-row"><code>{storeKey}</code><CopyButton value={storeKey} /></div>
+    <button className="button primary" onClick={() => void onCreated()}>Open the dashboard</button>
+  </Gate>;
+
+  return <Gate title="Create your store" lead={`Signed in as ${session.user.email}. Payments land in your Pollar Solana wallet.`}>
+    {!address ? <div className="form-stack">
+      <p className="hint">Your Pollar wallet is still loading. Open Pollar to finish signing in.</p>
+      <button className="button primary" onClick={pollar.openLoginModal}>Open Pollar</button>
+    </div> : <form className="form-stack" onSubmit={create}>
+      <label>Store name<input value={name} required maxLength={100} autoComplete="organization" onChange={(event) => {
+        setName(event.target.value);
+        if (!slugEdited) setSlug(slugFrom(event.target.value));
+      }} /></label>
+      <label>Store link name
+        <input value={slug} required minLength={2} maxLength={63} pattern="[a-z0-9][a-z0-9\-]{1,62}" onChange={(event) => { setSlugEdited(true); setSlug(event.target.value.toLowerCase()); }} />
+        <span className="hint">Your store page will be /s/{slug || "your-store"}.</span>
+      </label>
+      <p className="hint">Settlement wallet <span className="mono">{short(address)}</span></p>
+      {error && <p role="alert" className="notice error">{error}</p>}
+      <button className="button primary" disabled={busy}>{busy ? "Creating…" : "Create store"}</button>
+    </form>}
+    <button className="button secondary" onClick={() => void signOut(pollar)}>Sign out</button>
+  </Gate>;
+}
+
+const icons: Record<View, React.ReactNode> = {
+  overview: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 16V9m5 7V4m5 12v-6m4 6H2" strokeLinecap="round" /></svg>,
+  payments: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="4" width="14" height="12" rx="2" /><path d="M3 8h14M7 12h3" strokeLinecap="round" /></svg>,
+  sign: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 3h5v5H3zM12 3h5v5h-5zM3 12h5v5H3zM12 12h2v2h-2zM16 16h1v1h-1z" /></svg>,
+  developers: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m7 6-4 4 4 4m6-8 4 4-4 4" strokeLinecap="round" strokeLinejoin="round" /></svg>,
+};
+const viewName: Record<View, string> = { overview: "Overview", payments: "Payments", sign: "Store sign", developers: "Developers" };
+
+function App({ session, workspace, analytics, error, refresh }: {
+  session: Session; workspace: Workspace; analytics: Analytics | null; error: string; refresh: () => Promise<void>;
+}) {
+  const { pollar } = useSolanaWallet();
+  const [view, setView] = useState<View>("overview");
+  const merchant = workspace.merchant!;
+  const rows = useMemo<Row[]>(() => {
+    const checkouts: Row[] = workspace.activity.map(({ payment, orderReference, createdAt }) => ({
+      key: payment.id, label: orderReference ?? (payment.channel === "online" ? "Online order" : "Counter sale"),
+      sub: "Checkout " + payment.id.slice(0, 8), channel: payment.channel,
+      amount: payment.amount, asset: "USDC", status: payment.status, at: createdAt ?? null, signature: payment.signature,
+    }));
+    const deposits: Row[] = workspace.deposits.map((deposit) => ({
+      key: deposit.signature + deposit.asset, label: "Store sign payment", sub: deposit.source ? "From " + short(deposit.source) : "Direct to your wallet",
+      channel: "sign", amount: deposit.amount, asset: deposit.asset, status: "paid", at: deposit.receivedAt, signature: deposit.signature,
+    }));
+    return [...checkouts, ...deposits].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+  }, [workspace]);
+  const review = rows.filter((row) => row.status === "review").length;
+
+  const nav = (Object.keys(viewName) as View[]).map((id) => <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => setView(id)}>
+    {icons[id]}{viewName[id]}{id === "payments" && review > 0 && <span className="count">{review}</span>}
+  </button>);
+
+  return <div className="dash">
+    <aside className="dash-side">
+      <Link href="/" className="wordmark">PayOn</Link>
+      <div className="store-chip"><strong>{merchant.name}</strong><span><i aria-hidden="true" />Solana devnet · /s/{merchant.slug}</span></div>
+      <nav className="dash-nav" aria-label="Dashboard">{nav}</nav>
+      <div className="dash-side__foot">
+        <p className="hint">{session.user.email}</p>
+        <button className="button secondary small" onClick={() => void signOut(pollar)}>Sign out</button>
+      </div>
+    </aside>
+    <main className="dash-main">
+      <nav className="dash-mobilebar" aria-label="Dashboard">{nav}</nav>
+      {error && <p role="alert" className="notice error">{error} The figures below are from the last successful refresh.</p>}
+      {view === "overview" && <Overview session={session} workspace={workspace} analytics={analytics} rows={rows} review={review} refresh={refresh} openPayments={() => setView("payments")} />}
+      {view === "payments" && <Payments rows={rows} />}
+      {view === "sign" && <StoreSign workspace={workspace} />}
+      {view === "developers" && <Developers />}
+    </main>
+  </div>;
+}
+
+function Head({ title, lead, children }: { title: string; lead: string; children?: React.ReactNode }) {
+  return <header className="dash-head"><div><h1>{title}</h1><p>{lead}</p></div>{children}</header>;
+}
+
+function Overview({ session, workspace, analytics, rows, review, refresh, openPayments }: {
+  session: Session; workspace: Workspace; analytics: Analytics | null; rows: Row[]; review: number;
+  refresh: () => Promise<void>; openPayments: () => void;
+}) {
+  const sales = analytics ? analytics.counts.paid + analytics.counts.deposits : null;
+  return <>
+    <Head title="Overview" lead="Verified payments to your store over the last 30 days. Every figure comes from a finalized Solana transaction." />
+    <section className="grid-kpi" aria-label="Key figures">
+      <Kpi label="Available USDC" value={workspace.usdcBalance === null ? "Unavailable" : formatUsdc(workspace.usdcBalance)} unit={workspace.usdcBalance === null ? "" : "USDC"} sub="In your settlement wallet" />
+      <Kpi label="SOL balance" value={workspace.solBalance === null ? "Unavailable" : formatSol(workspace.solBalance)} unit={workspace.solBalance === null ? "" : "SOL"} sub="Kept as SOL, not converted" />
+      <Kpi label="Received in 30 days" value={analytics ? formatUsdc(analytics.usdcReceived) : "…"} unit="USDC" sub={sales === null ? "Loading" : `${sales} ${sales === 1 ? "payment" : "payments"}${analytics && analytics.solReceived !== "0" ? ` · ${formatSol(analytics.solReceived)} SOL` : ""}`} />
+      <Kpi label="Needs review" value={String(review)} sub={review ? "Wrong amount or a second payment" : "Nothing waiting for you"} warn={review > 0} />
+    </section>
+    <div className="grid-2">
+      <section className="card" aria-labelledby="daily-h">
+        <div className="card-head"><h2 id="daily-h">USDC received per day</h2><p>Last 30 days</p></div>
+        {analytics ? <DailyChart analytics={analytics} /> : <div className="chart-empty">Loading figures…</div>}
+      </section>
+      <section className="card" aria-labelledby="channel-h">
+        <div className="card-head"><h2 id="channel-h">By channel</h2><p>USDC, 30 days</p></div>
+        {analytics ? <ChannelSplit analytics={analytics} /> : <div className="chart-empty">Loading figures…</div>}
+      </section>
+    </div>
+    <div className="grid-2">
+      <section className="card" aria-labelledby="recent-h">
+        <div className="card-head"><h2 id="recent-h">Recent payments</h2><button className="button secondary small" onClick={openPayments}>See all payments</button></div>
+        <Ledger rows={rows.slice(0, 6)} />
+      </section>
+      <NewCheckout session={session} refresh={refresh} />
+    </div>
+  </>;
+}
+
+function Kpi({ label, value, unit, sub, warn }: { label: string; value: string; unit?: string; sub: string; warn?: boolean }) {
+  return <article className={"card kpi" + (warn ? " kpi--warn" : "")}>
+    <span className="label">{warn && <svg className="status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 2.5 14 13H2z" /><path d="M8 6.5v3M8 11.2v.1" strokeLinecap="round" /></svg>}{label}</span>
+    <span className="value">{value}{unit && <small>{unit}</small>}</span>
+    <span className="sub">{sub}</span>
+  </article>;
+}
+
+/** Round an axis maximum up to 1, 2 or 5 times a power of ten. */
+function niceMax(value: number) {
+  if (value <= 0) return 1;
+  const power = 10 ** Math.floor(Math.log10(value));
+  const step = [1, 2, 5, 10].find((m) => m * power >= value) ?? 10;
+  return step * power;
+}
+
+function useWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(640);
+  useEffect(() => {
+    if (!ref.current) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(240, entry.contentRect.width)));
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
+function DailyChart({ analytics }: { analytics: Analytics }) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  const values = analytics.days.map((day) => usdcNumber(day.usdc));
+  if (values.every((value) => value === 0)) {
+    return <div className="chart-empty">No verified USDC yet. Paid checkouts and store sign payments appear here once they are final.</div>;
+  }
+  const height = 220, left = 44, bottom = 24, top = 8;
+  const plotW = width - left, plotH = height - bottom - top;
+  const max = niceMax(Math.max(...values));
+  const band = plotW / values.length;
+  const barW = Math.min(24, Math.max(3, band - 2));
+  const y = (value: number) => top + plotH - (value / max) * plotH;
+  const fmt = (value: number) => value >= 10_000 ? `${Math.round(value / 1000)}K` : value.toLocaleString("en", { maximumFractionDigits: 2 });
+  const day = (index: number) => new Date(analytics.days[index].date + "T00:00:00Z").toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });
+  return <div className="chart" ref={ref}>
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`USDC received per day over 30 days, up to ${fmt(Math.max(...values))} USDC on one day`}>
+      <g className="grid">{[0, .5, 1].map((t) => <line key={t} x1={left} x2={width} y1={y(max * t)} y2={y(max * t)} />)}</g>
+      {[0, .5, 1].map((t) => <text key={t} className="tick" x={left - 8} y={y(max * t) + 4} textAnchor="end">{fmt(max * t)}</text>)}
+      {values.map((value, index) => {
+        if (value <= 0) return null;
+        const x = left + index * band + (band - barW) / 2, yTop = y(value), h = top + plotH - yTop, r = Math.min(4, h, barW / 2);
+        return <path key={index} className={"col" + (hover === index ? " is-hot" : "")} style={{ animationDelay: `${index * 12}ms` }}
+          d={`M${x} ${top + plotH}V${yTop + r}Q${x} ${yTop} ${x + r} ${yTop}H${x + barW - r}Q${x + barW} ${yTop} ${x + barW} ${yTop + r}V${top + plotH}Z`} />;
+      })}
+      {values.map((_, index) => <rect key={index} className="hit" x={left + index * band} y={top} width={band} height={plotH}
+        onMouseEnter={() => setHover(index)} onMouseLeave={() => setHover(null)} />)}
+      {[0, Math.floor(values.length / 2), values.length - 1].map((index) => <text key={index} className="tick" x={left + index * band + band / 2} y={height - 4}
+        textAnchor={index === 0 ? "start" : index === values.length - 1 ? "end" : "middle"}>{day(index)}</text>)}
+    </svg>
+    {hover !== null && <div className="chart-tip" style={{ left: left + hover * band + band / 2, top: y(values[hover]) }}>
+      <strong>{formatUsdc(analytics.days[hover].usdc)} USDC</strong>
+      <span>{day(hover)} · {analytics.days[hover].sales} {analytics.days[hover].sales === 1 ? "payment" : "payments"}</span>
+    </div>}
+  </div>;
+}
+
+function ChannelSplit({ analytics }: { analytics: Analytics }) {
+  const parts = (["counter", "online", "sign"] as Channel[]).map((channel) => ({ channel, value: usdcNumber(analytics.channels[channel]) }));
+  const total = parts.reduce((sum, part) => sum + part.value, 0);
+  return <div style={{ display: "grid", gap: 16 }}>
+    {total > 0 ? <div className="segbar" role="img" aria-label={parts.map((part) => `${channelName[part.channel]} ${part.value.toFixed(2)} USDC`).join(", ")}>
+      {parts.filter((part) => part.value > 0).map((part, index) => {
+        const share = part.value / total;
+        return <span key={part.channel} style={{ flexGrow: share, background: channelColor[part.channel], animationDelay: `${index * 80}ms` }}>
+          {share >= .16 ? `${Math.round(share * 100)}%` : ""}
+        </span>;
+      })}
+    </div> : <div className="chart-empty" style={{ height: 56, padding: 12 }}>No USDC in the last 30 days</div>}
+    <ul className="legend">
+      {parts.map((part) => <li key={part.channel}><i style={{ background: channelColor[part.channel] }} aria-hidden="true" />{channelName[part.channel]}<b>{formatUsdc(analytics.channels[part.channel])} USDC</b></li>)}
+    </ul>
+  </div>;
+}
+
+function Ledger({ rows }: { rows: Row[] }) {
+  if (!rows.length) return <p className="empty">No payments yet. Create a checkout, or scan your store sign with a devnet wallet.</p>;
+  return <div className="table-wrap"><table className="ledger">
+    <thead><tr><th>Sale</th><th>Status</th><th>When</th><th className="amount">Amount</th><th><span className="label">Transaction</span></th></tr></thead>
+    <tbody>{rows.map((row) => <tr key={row.key}>
+      <td><span className="sale"><i style={{ background: channelColor[row.channel] }} aria-hidden="true" /><span>{row.label}<small>{channelName[row.channel]} · {row.sub}</small></span></span></td>
+      <td><span className="pill" data-status={row.status}>{statusName[row.status] ?? row.status}</span></td>
+      <td className="hint" style={{ whiteSpace: "nowrap" }}>{row.at ? new Date(row.at).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Finalized"}</td>
+      <td className="amount">{formatAsset(row.asset, row.amount)} {row.asset}</td>
+      <td>{row.signature ? <a className="text-link" href={explorer(row.signature)} target="_blank" rel="noreferrer">{short(row.signature)} ↗</a> : <span className="hint">Not paid</span>}</td>
+    </tr>)}</tbody>
+  </table></div>;
+}
+
+function Payments({ rows }: { rows: Row[] }) {
+  const [filter, setFilter] = useState<"all" | Channel | "review">("all");
+  const shown = rows.filter((row) => filter === "all" || (filter === "review" ? row.status === "review" : row.channel === filter));
+  const filters: [typeof filter, string][] = [["all", "All"], ["counter", "Counter"], ["online", "Online"], ["sign", "Store sign"], ["review", "Needs review"]];
+  return <>
+    <Head title="Payments" lead="Checkouts and payments to your store sign. Store sign payments show exactly what arrived; they have no order to match." />
+    <section className="card" aria-label="Payments">
+      <div className="filters" role="group" aria-label="Show">
+        {filters.map(([id, name]) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{name}</button>)}
+      </div>
+      <Ledger rows={shown} />
+    </section>
+  </>;
+}
+
+function useQr(value: string, size = 440) {
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    let live = true;
+    QRCode.toDataURL(value, { width: size, margin: 1, errorCorrectionLevel: "M", color: { dark: "#0a0d14", light: "#ffffff" } })
+      .then((data) => { if (live) setSrc(data); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [value, size]);
+  return src;
+}
+
+function CopyButton({ value }: { value: string }) {
+  const [done, setDone] = useState(false);
+  return <button type="button" className="button secondary small" onClick={() => {
+    void navigator.clipboard?.writeText(value).then(() => { setDone(true); setTimeout(() => setDone(false), 1600); });
+  }}>{done ? "Copied" : "Copy"}</button>;
+}
+
+function StoreSign({ workspace }: { workspace: Workspace }) {
+  const merchant = workspace.merchant!;
+  const qr = useQr(merchant.recipient);
+  const storePage = typeof window === "undefined" ? "/s/" + merchant.slug : `${window.location.origin}/s/${merchant.slug}`;
+  return <>
+    <Head title="Store sign" lead="Customers scan the sign with any Solana wallet and send USDC or SOL straight to your settlement wallet.">
+      <a className="button primary" href={`/print/${merchant.slug}`} target="_blank" rel="noreferrer">Print the sign</a>
+    </Head>
+    <div className="grid-2">
+      <section className="card" aria-labelledby="sign-h">
+        <h2 id="sign-h">What customers scan</h2>
+        <div className="sign-preview">
+          <p>Pay with USDC or SOL</p>
+          <h3>{merchant.name}</h3>
+          {qr ? <img src={qr} alt={`QR code holding ${merchant.name}'s wallet address`} /> : <div style={{ width: 220, height: 220 }} />}
+          <p className="mono">{short(merchant.recipient)}</p>
+        </div>
+      </section>
+      <section className="card" aria-labelledby="sign-details-h">
+        <h2 id="sign-details-h">Sign details</h2>
+        <div className="field">Wallet address<div className="copy-row"><code>{merchant.recipient}</code><CopyButton value={merchant.recipient} /></div></div>
+        <div className="field">Store page for customers without a wallet<div className="copy-row"><code>{storePage}</code><CopyButton value={storePage} /></div></div>
+        <ol className="steps">
+          <li>Print the sign and place it by the till.</li>
+          <li>The customer scans it, picks USDC or SOL and types the amount.</li>
+          <li>The payment appears under Payments once it is final.</li>
+        </ol>
+      </section>
+    </div>
+  </>;
+}
+
+function NewCheckout({ session, refresh }: { session: Session; refresh: () => Promise<void> }) {
+  const [amount, setAmount] = useState("");
+  const [reference, setReference] = useState("");
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const key = useRef<{ body: string; id: string } | null>(null);
+  const qr = useQr(url || "payon", 264);
+
+  async function create(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const body = JSON.stringify({ amount: parseUsdc(amount), orderReference: reference.trim() || undefined });
+      if (key.current?.body !== body) key.current = { body, id: crypto.randomUUID() };
+      const created = createPaymentResultSchema.parse(await checkoutApi("/api/v1/payments", session, {
+        method: "POST", body, headers: { "Idempotency-Key": key.current.id },
+      }));
+      key.current = null;
+      setUrl(created.checkoutUrl);
+      setAmount("");
+      setReference("");
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The checkout could not be created.");
+    } finally { setBusy(false); }
+  }
+
+  return <section className="card" aria-labelledby="new-h">
+    <div className="card-head"><h2 id="new-h">New counter checkout</h2><p>Exact amount</p></div>
+    <form className="form-stack" onSubmit={create}>
+      <label>Amount in USDC<input inputMode="decimal" placeholder="0.00" value={amount} required onChange={(event) => setAmount(event.target.value)} /></label>
+      <label>Order reference<input maxLength={100} value={reference} onChange={(event) => setReference(event.target.value)} /></label>
+      {error && <p role="alert" className="notice error">{error}</p>}
+      <button className="button primary" disabled={busy}>{busy ? "Creating…" : "Create checkout"}</button>
+    </form>
+    {url && <div className="qr-out">
+      {qr && <img src={qr} alt="QR code for the new checkout" />}
+      <div className="form-stack"><p className="hint">Show this to the customer, or send the link. It stays open for 15 minutes.</p>
+        <div className="copy-row"><a className="text-link" href={url} target="_blank" rel="noreferrer">Open checkout ↗</a><CopyButton value={url} /></div></div>
+    </div>}
+  </section>;
+}
+
+function Developers() {
+  return <>
+    <Head title="Developers" lead="Take payments in an online store with the checkout SDK. Your server holds the store key; the browser only sees the hosted checkout link." />
+    <div className="grid-2">
+      <section className="card" aria-labelledby="sdk-h">
+        <h2 id="sdk-h">Checkout SDK</h2>
+        <pre className="code"><code>
+<span className="k">import</span> {"{ MerchantCheckout }"} <span className="k">from</span> <span className="s">&quot;@devpack/checkout-sdk&quot;</span>;{"\n\n"}
+<span className="k">const</span> payon = <span className="k">new</span> MerchantCheckout(origin, process.env.STORE_KEY);{"\n"}
+<span className="k">const</span> {"{ payment, checkoutUrl }"} = <span className="k">await</span> payon.createPayment({"{"}{"\n"}
+{"  "}amount: <span className="s">&quot;12000000&quot;</span>, <span className="c">{"// 12.00 USDC in base units"}</span>{"\n"}
+{"  "}orderReference: <span className="s">&quot;shop-1042&quot;</span>,{"\n"}
+{"  "}idempotencyKey: <span className="s">&quot;shop-1042:create&quot;</span>,{"\n"}
+{"}"});{"\n\n"}
+<span className="c">{"// Send the buyer to checkoutUrl. Ship once this reads \"paid\"."}</span>{"\n"}
+<span className="k">const</span> status = <span className="k">await</span> payon.getPayment(payment.id);
+        </code></pre>
+        <ol className="steps">
+          <li>Create the checkout on your server with the order reference.</li>
+          <li>Redirect the buyer to the hosted checkout. They pay from any Solana wallet or with Pollar.</li>
+          <li>Read the status from your server and fulfil the order once it is paid.</li>
+        </ol>
+      </section>
+      <section className="card" aria-labelledby="keys-h">
+        <h2 id="keys-h">Store key</h2>
+        <p className="hint">The key was shown once when the store was created. Keep it on your server only; it can create checkouts for this store.</p>
+        <h2 style={{ marginTop: 8 }}>AI agents</h2>
+        <p className="hint">MCP tools for agents that sell a service are in development: the agent creates a checkout for a job and delivers once PayOn confirms the payment.</p>
+      </section>
+    </div>
+  </>;
+}

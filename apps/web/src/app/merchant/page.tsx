@@ -1,8 +1,6 @@
-import { MerchantWorkspace } from "@/components/merchant-workspace";
+import { redirect } from "next/navigation";
 
+/** The merchant workspace moved to /dashboard; old links and the Android app's setup link still land. */
 export default function MerchantPage() {
-  return <main className="shell workspace">
-    <h1>Merchant workspace</h1>
-    <MerchantWorkspace />
-  </main>;
+  redirect("/dashboard");
 }
