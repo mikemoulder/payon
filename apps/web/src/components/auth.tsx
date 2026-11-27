@@ -2,7 +2,7 @@
 
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@supabase/supabase-js";
-import { createLocalStorageAdapter, type PollarPersistedSession } from "@pollar/core";
+import { createLocalStorageAdapter, PollarClient, type PollarPersistedSession } from "@pollar/core";
 import { PollarProvider, usePollar } from "@pollar/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -51,10 +51,29 @@ function usePollarToken() {
   );
 }
 
+/**
+ * One Pollar client per page, created in the browser only. Pollar warns that two
+ * clients sharing a session run separate refresh loops, and its single-use refresh
+ * token rotation then signs every one of them out. A provider given a pre-built
+ * client never destroys it, so React's development double mount and switching
+ * payment methods reuse this same instance.
+ */
+let sharedPollar: PollarClient | undefined;
+function pollarClient(apiKey: string) {
+  sharedPollar ??= new PollarClient({ apiKey, storage: pollarStorage() });
+  return sharedPollar;
+}
+
+const noSubscribe = () => () => {};
+function useInBrowser() {
+  return useSyncExternalStore(noSubscribe, () => true, () => false);
+}
+
 export function WalletProvider({ children }: { children: React.ReactNode }) {
-  const [config] = useState(() => pollarKey ? { apiKey: pollarKey, storage: pollarStorage() } : null);
-  if (!checkoutConfigured || !config) return <p className="notice">This deployment needs test account configuration before it can accept payments.</p>;
-  return <PollarProvider client={config}>{children}</PollarProvider>;
+  const inBrowser = useInBrowser();
+  if (!checkoutConfigured || !pollarKey) return <p className="notice">This deployment needs test account configuration before it can accept payments.</p>;
+  if (!inBrowser) return <p role="status">Loading sign-in…</p>;
+  return <PollarProvider client={pollarClient(pollarKey)}>{children}</PollarProvider>;
 }
 
 export function useVerifiedSession() {
