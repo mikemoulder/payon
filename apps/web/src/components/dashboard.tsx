@@ -269,6 +269,7 @@ function DailyChart({ analytics }: { analytics: Analytics }) {
   const day = (index: number) => new Date(analytics.days[index].date + "T00:00:00Z").toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });
   return <div className="chart" ref={ref}>
     <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`USDC received per day over 30 days, up to ${fmt(Math.max(...values))} USDC on one day`}>
+      <defs><linearGradient id="col-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#5aa8ff" /><stop offset="1" stopColor="#2f6fe0" /></linearGradient></defs>
       <g className="grid">{[0, .5, 1].map((t) => <line key={t} x1={left} x2={width} y1={y(max * t)} y2={y(max * t)} />)}</g>
       {[0, .5, 1].map((t) => <text key={t} className="tick" x={left - 8} y={y(max * t) + 4} textAnchor="end">{fmt(max * t)}</text>)}
       {values.map((value, index) => {
