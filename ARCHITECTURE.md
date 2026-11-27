@@ -1,24 +1,24 @@
 # PayOn architecture
 
-**Status.** The product in [PRODUCT_PLAN.md](PRODUCT_PLAN.md) has a first devnet USDC implementation. The sections below describe the target design. Checkouts reserve an attempt, validate finalized transfers, and record paid receipts atomically. The current database is dedicated to devnet and uses signed checkout tokens, a stored store-key digest per merchant, and an external-wallet link separate from the Pollar settlement address. Provider-backed conversion, bank payouts, and the authenticated account-binding spike remain unverified. See [README.md](README.md) for the running routes and setup.
+**Status.** The product in [PRODUCT_PLAN.md](PRODUCT_PLAN.md) has a first devnet USDC implementation. The sections below describe the target design. Checkouts reserve an attempt, validate finalized transfers, and record paid receipts atomically. The current database is dedicated to devnet and uses signed checkout tokens, a stored store-key digest per merchant, and an external-wallet link separate from the Pollar settlement address. The agent MCP portal, provider-backed conversion, and bank payouts are planned. The first authenticated Pollar payment remains unverified. See [README.md](README.md) for the running routes and setup.
 
 **Assumptions.** One merchant owner per account to start, one Solana settlement wallet per merchant and environment, USDC-denominated sales, and one verified cash-out market for the first launch. The team size and hosting account are open.
 
 ## System layout
 
-Use one TypeScript workspace with an Expo native Android app, a Next.js app for hosted checkout and backend routes, a small storefront SDK, and Supabase for data, application authentication, and Realtime. Deploy the checkout and APIs together. Use the official Solana Mobile Expo template. A single periodic reconciler can run inside the web deployment through an authenticated scheduled route. It is needed for pending attempts, interrupted browsers, and provider orders that finish after a request ends.
+Use one TypeScript workspace with an Expo native Android app, a Next.js app for hosted checkout and backend routes, a small storefront SDK, and Supabase for data, application authentication, and Realtime. Deploy the checkout, APIs, and planned MCP route together. Use the official Solana Mobile Expo template. A single periodic reconciler can run inside the web deployment through an authenticated scheduled route. It is needed for pending attempts, interrupted browsers, and provider orders that finish after a request ends.
 
 ```mermaid
 flowchart LR
-    Store[Online store and checkout SDK]
+    Store[Online store or service agent]
     Phone[Android merchant app and MWA]
     Pay[Hosted checkout from store or QR]
-    API[Next.js API and reconciliation]
+    API[Next.js API, MCP, and reconciliation]
     DB[Supabase Auth, Postgres, and Realtime]
     Pollar[Pollar SDK, Server API, and ramps]
     Chain[Solana RPC and on-chain transfers]
 
-    Store -->|create and look up checkout| API
+    Store -->|SDK or MCP creates and checks payment| API
     Store -->|open checkout| Pay
     Phone -->|create counter sale or QR sign| API
     Phone -->|QR opens checkout| Pay
@@ -35,7 +35,7 @@ flowchart LR
 | Proposed path | Owns |
 | --- | --- |
 | `apps/merchant` | Android onboarding, balance, activity, payment collection, PDF sharing, wallet linking, and withdrawal UI. |
-| `apps/web` | Merchant payment pages, hosted checkout, sample storefront, API routes, verification, and reconciliation. Keep payment rules in server modules shared by routes and scheduled work. |
+| `apps/web` | Merchant payment pages, hosted checkout, sample storefront, API and MCP routes, verification, and reconciliation. Keep payment rules in server modules shared by routes and scheduled work. |
 | `packages/checkout-sdk` | Server-only API client for checkout creation and status. Browser integration opens a hosted URL and uses a return URL for navigation. |
 | `packages/contracts` | Runtime-validated request and response schemas, amount and asset definitions, enums, and sanitized test fixtures. Register the shared contracts before parallel work starts. |
 | `supabase/migrations` | Schema, constraints, permissions, RLS policies, and Realtime publications or private channels. |
@@ -51,14 +51,29 @@ Pollar controls embedded wallet creation and signing under the configured custod
 
 ## Checkout and payment verification
 
-1. **Create.** A store’s server or the Android app creates a checkout with an amount in USDC minor units, merchant, environment, source, and optional order reference. The permanent QR carries an HTTPS URL with a merchant slug. Its hosted form creates a new counter checkout for each amount entered. The fixed-amount QR carries an opaque checkout token. A permanent sign never contains a signing key or a per-order credential.
+1. **Create.** A store’s server, the Android app, or the agent MCP route creates a checkout with an amount in USDC minor units, merchant, environment, channel, and optional order reference. The permanent QR carries an HTTPS URL with a merchant slug. Its hosted form creates a new counter checkout for each amount entered. The fixed-amount QR carries an opaque checkout token. A permanent sign never contains a signing key or a per-order credential.
 2. **Reserve.** Resolve the recipient and accepted token server-side. Bind the checkout attempt to the authenticated payer, receiver, cluster, asset mint or native SOL, exact integer amount, current finalized slot and an expiry policy. Allow one unresolved attempt per checkout. For the Pollar SDK path, also allow one unresolved attempt across checkouts for a given cluster, payer, receiver, asset and amount. A conflicting checkout reports that a matching payment is already in progress. Keep the reservation until reconciliation rules allow it to be released.
 3. **Send.** The hosted client calls Pollar `sendPayment()` with the server-issued destination and amount and captures the returned signature. Persist the immutable attempt before opening wallet approval. A confirmed cancellation before submission can reopen the checkout. If the outcome is unknown, keep the same attempt and recover through chain or provider history. Release it only after definitive failure or reconciliation establishes that it can no longer settle. Checkout expiry alone cannot release a potentially submitted attempt. The stable Solana `sendPayment()` shape exposes destination, amount and mint. App-supplied invoice references and idempotency keys are outside that API contract.
 4. **Verify.** The API treats a submitted signature as a candidate. Fetch the successful transaction on the configured cluster, check its slot and signer for the reserved attempt, and verify the supported transfer instruction, expected recipient or canonical associated token account, expected mint and exact amount. Reject conflicting or ambiguous transfers. On the optional Solana Pay path, also verify the checkout’s reference in the transfer instruction. Wait for finality before reporting `paid` to the store. The UI can show an earlier `confirming` state with the explorer link.
 5. **Commit.** Lock the payment row and save the verified transfer and paid transition in one Postgres transaction. Enforce uniqueness on `(cluster, signature)` for the initial one-transfer checkout flow and one paid transfer per checkout. Repeated verification returns the existing result. Transactions that arrive late or cannot be attributed with confidence go to review. A wallet can receive unrelated deposits, and those affect its chain balance without marking an order paid.
-6. **Publish.** After the database commit, publish a merchant-scoped update or let the authorized subscription deliver the changed row. The Android app fetches fresh state on foreground and reconnect. The online store fetches verified status with its server key. A checkout redirect, client response, or missed Realtime message cannot determine fulfillment.
+6. **Publish.** After the database commit, publish a merchant-scoped update or let the authorized subscription deliver the changed row. The Android app fetches fresh state on foreground and reconnect. The store backend and agent poll verified status with their scoped credentials. A checkout redirect, client response, or missed Realtime message cannot determine fulfillment.
 
 Use canonical token mint addresses by cluster and integer base units end to end. Transport amounts as decimal strings and use `bigint` in TypeScript calculations. Start with USDC on the happy path. When SOL is offered on a USDC-priced order, reserve an expiring quote with the expected lamports and displayed conversion rate. Use a cluster-specific RPC read for verification. The reconciler scans known signatures and, when a signature was lost, narrows candidate transfers to the recorded payer, recipient, asset, amount, and slot window. Ambiguous matches require review. [Pollar send API](https://docs.pollar.xyz/docs/sdk-reference/pollar-core#pollarsendpaymentparams) · [Solana transfer reference](https://solana.com/developers/docs/tools/solana-pay/quickstart/transfer-requests) · [Solana transaction lookup](https://solana.com/docs/rpc/http/gettransaction)
+
+## Agent payment portal
+
+Expose one authenticated MCP server over Streamable HTTP at `/mcp` in the existing web deployment. The external agent runs the paid service and PayOn provides checkout creation and verified status. The buyer opens the existing hosted checkout and approves payment through Pollar. [MCP tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) · [MCP authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
+
+| MCP tool | Input | Result |
+| --- | --- | --- |
+| `create_checkout` | Operator-configured service ID and stable job ID | Payment ID, hosted URL, USDC amount, expiry, and current status |
+| `get_checkout_status` | Payment ID | Current status, USDC amount, and finalized receipt evidence when paid |
+
+Resolve the fixed price, merchant settlement wallet, cluster, and asset on the server. Give the merchant operator a revocable credential scoped to the devnet agent and its permitted service. Limit status access to checkouts created by that agent. Keep credentials in the MCP client’s connection configuration and grant access to those two tools only. Store a digest of the credential and exclude keys, checkout URL tokens, and buyer identity details from logs. Require client-compatible authentication before opening the hosted endpoint beyond the controlled demo environment.
+
+Reuse the shared payment service. Add the `agent` channel to API, database, and merchant activity contracts, with the agent ID and service job reference scoped to the merchant. Use the stable job ID to derive a creation key within the agent and service scope. A retry returns the original checkout and its snapshotted price. Poll with backoff and surface the latest state when the polling window ends. An unresolved attempt stays in reconciliation even if the checkout has expired. Only a backend-verified `paid` result can unlock service delivery. The service runner stores the completed output once per job and returns it on retries. The customer approves payment in Pollar, and agent credentials are limited to checkout creation and status.
+
+For acceptance, use a real external MCP client to create one checkout, repeat the request and receive the same ID, pay through Pollar, and read a finalized receipt. Deliver the sample output once and show the same job reference in Android. Exercise a pending payment, an invalid or revoked credential, and a request for a different agent’s payment before exposing the endpoint to testers.
 
 ## Conversion and off-ramp
 
@@ -107,12 +122,14 @@ Apply merchant RLS to activity and Realtime access. Only trusted server writes c
 | Order | Build and acceptance check |
 | --- | --- |
 | **0. Integration spike** | Provision one Pollar Test app and two verified identities. Send devnet USDC with the stable SDK, capture the signature, and verify the exact mint, payer, and merchant recipient. Prove the server-side user binding. In parallel, check Android MWA and query a real Sell quote for a candidate market. Confirm the swap/signing and cash-out limitations before deciding what to show live. |
-| **1. First vertical slice** | Deploy a minimal hosted checkout and one Android merchant screen. A counter payment created from the app lands in the merchant activity feed only after backend verification. Save a valid devnet transaction for rehearsal. |
+| **1. First vertical slice** | Deploy a minimal hosted checkout behind HTTPS with scheduled reconciliation. Install the Android APK, prove wallet connect and sign, and verify that a scanned counter payment lands in the merchant feed. Save a valid devnet transaction for rehearsal. |
 | **2. Second channel** | Use the SDK from a sample storefront to create and verify a second sale. Verify return-URL handling, store authentication, and that the same order cannot fulfill twice. Add the permanent QR and print the PDF once to check scan reliability. |
-| **3. Money management and Android signing** | Prove SOL receipt handling and the APK’s connect-and-sign flow. Add the bank payout UI behind available quotes. Exercise successful, declined, held, and interrupted flows using real responses when available and labeled fixtures for rehearsal. |
-| **4. Submission proof** | Rehearse under two minutes with a clean install, show the Pollar-backed transfers for both channels and the linked receipts, and open real explorer links. Include cash-out or conversion only at the level actually verified. |
+| **3. Agent checkout** | Once the shared checkout and storefront work, verify one fixed-price service through the MCP route. Confirm the agent gets a verified receipt and delivers the paid job once. |
+| **4. Pollar cash-out** | Add the bank payout UI behind available quotes. Exercise successful, declined, held, and interrupted flows with real responses when available and labeled fixtures for rehearsal. |
+| **5. Submission proof** | Rehearse under two minutes with a clean install, show the verified Pollar-backed transfers and linked receipts, and open real explorer links. Include the agent portal and cash-out at the level actually verified. |
+| **6. Settlement expansion** | Prove SOL intake and merchant-approved conversion. Offer opt-in automatic conversion after testing bounded signing and swap execution. |
 
-Use focused checks for wrong recipient or mint, mismatched amount or signer, replayed signature, simultaneous verification, duplicate checkout creation, expired and late payments, an app restart after send, pending-to-finalized recovery, and cross-merchant access. Verify local dev, deployed checkout, and the installable Android APK. The build is ready only when both channels pass the same money verification path.
+Use focused checks for wrong recipient or mint, mismatched amount or signer, replayed signature, simultaneous verification, duplicate checkout creation, expired and late payments, an app restart after send, pending-to-finalized recovery, and cross-merchant access. Verify local dev, deployed checkout, and the installable Android APK. Each enabled channel must pass the same payment verification path.
 
 Keep provider calls behind small modules for Pollar, Solana RPC, and Supabase I/O. Use redacted fixtures for confirmed, pending, rejected, and unavailable responses. Fixtures are selected in local or explicitly labeled rehearsal flows. Production timeouts leave a transaction pending or show a real error. Run one bounded provider check per request and let reconciliation pick up unfinished work. Capture correlation IDs and elapsed time for checkout creation, chain verification, conversions, and payouts. Keep the live fallback as a genuine recorded transaction and its explorer link.
 
