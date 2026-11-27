@@ -9,6 +9,7 @@ out/
 dist/
 build/
 *.tsbuildinfo
+next-env.d.ts
 
 # Environment. NEVER commit these. Commit .env.example instead.
 .env
@@ -50,4 +51,5 @@ Thumbs.db
 # >>> lock-and-load: markdown linked from README.md (generated, do not edit)
 !/ARCHITECTURE.md
 !/PRODUCT_PLAN.md
+!/apps/merchant/README.md
 # <<< lock-and-load: markdown linked from README.md

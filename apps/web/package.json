@@ -1,0 +1,34 @@
+{
+  "name": "@devpack/web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@devpack/contracts": "0.1.0",
+    "@pollar/core": "0.12.0",
+    "@pollar/react": "0.12.0",
+    "@solana/web3.js": "1.99.0",
+    "@supabase/supabase-js": "2.119.2",
+    "next": "16.4.6",
+    "qrcode": "1.5.4",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.0",
+    "@types/node": "^22.0.0",
+    "@types/qrcode": "1.5.6",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "5.9.3"
+  }
+}

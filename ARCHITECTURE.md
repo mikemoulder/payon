@@ -1,6 +1,6 @@
 # Merchant payments architecture
 
-**Status.** Proposed design for the product in [PRODUCT_PLAN.md](PRODUCT_PLAN.md). No app deployment, authenticated Pollar checkout, bank quote, or withdrawal was exercised while writing this document.
+**Status.** The product in [PRODUCT_PLAN.md](PRODUCT_PLAN.md) has a first devnet USDC implementation. The sections below describe the target design. Checkouts reserve an attempt, validate finalized transfers, and record paid receipts atomically. The current database is dedicated to devnet and uses signed checkout tokens, a stored store-key digest per merchant, and an external-wallet link separate from the Pollar settlement address. Provider-backed conversion, bank payouts, and the authenticated account-binding spike remain unverified. See [README.md](README.md) for the running routes and setup.
 
 **Assumptions.** One merchant owner per account to start, one Solana settlement wallet per merchant and environment, USDC-denominated sales, and one verified cash-out market for the first launch. The team size and hosting account are open.
 

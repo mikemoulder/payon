@@ -1,0 +1,396 @@
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { Connection, PublicKey } from "@solana/web3.js";
+import { createClient } from "@supabase/supabase-js";
+import {
+  addressSchema, checkoutIdSchema, checkoutTokenSchema, createPaymentSchema, devnetUsdcMint,
+  idempotencyKeySchema, paymentViewSchema, signatureSchema,
+} from "@devpack/contracts";
+import { z } from "zod";
+import { matchesUsdcTransfer, usdcAccount } from "./verify-transfer";
+import { validWalletSignature } from "./wallet-signature";
+
+export class CheckoutError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+export function env(name: string) {
+  const value = process.env[name];
+  if (!value) throw new CheckoutError(503, "This checkout service has not been configured.");
+  return value;
+}
+
+function database() {
+  return createClient(env("NEXT_PUBLIC_SUPABASE_URL"), env("SUPABASE_SECRET_KEY"), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+const devnetGenesis = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+
+function rpc() {
+  return new Connection(env("SOLANA_RPC_URL"), {
+    commitment: "finalized",
+    fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(8_000) }),
+    disableRetryOnRateLimit: true,
+  });
+}
+
+function token(id: string) {
+  const secret = env("CHECKOUT_TOKEN_SECRET");
+  if (Buffer.byteLength(secret) < 32) throw new CheckoutError(503, "This checkout service has not been configured.");
+  return createHmac("sha256", secret).update("checkout:v1:" + id).digest("base64url");
+}
+
+function requireCheckoutToken(id: string, supplied: unknown) {
+  const parsed = checkoutTokenSchema.safeParse(supplied);
+  if (!parsed.success || !timingSafeEqual(Buffer.from(token(id)), Buffer.from(parsed.data))) {
+    throw new CheckoutError(404, "Checkout not found.");
+  }
+}
+
+export function id(value: string) {
+  const parsed = checkoutIdSchema.safeParse(value);
+  if (!parsed.success) throw new CheckoutError(404, "Checkout not found.");
+  return parsed.data;
+}
+
+async function requireUser(request: Request) {
+  const bearer = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
+  if (!bearer) throw new CheckoutError(401, "Sign in to continue.");
+  const { data, error } = await database().auth.getUser(bearer);
+  if (error || !data.user?.email_confirmed_at || !data.user.email) {
+    throw new CheckoutError(401, "Verify your email to continue.");
+  }
+  return { id: data.user.id, email: data.user.email.toLowerCase() };
+}
+
+const pollarUsersSchema = z.object({
+  content: z.object({
+    items: z.array(z.object({
+      email: z.string().nullable(),
+      wallets: z.array(z.object({ network: z.string(), public_key: z.string() })),
+    })),
+    total: z.number(),
+  }),
+});
+
+async function pollarWallet(email: string, expectedAddress: string) {
+  const key = env("POLLAR_SECRET_KEY");
+  if (!key.startsWith("sec_testnet_")) throw new CheckoutError(503, "Use a Pollar test application.");
+  const url = new URL("https://server.api.pollar.xyz/v3/users");
+  url.searchParams.set("q", email);
+  url.searchParams.set("limit", "30");
+  const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(8_000), headers: { "x-pollar-api-key": key } });
+  if (!response.ok) throw new CheckoutError(503, "Pollar account verification is unavailable.");
+  const parsed = pollarUsersSchema.safeParse(await response.json());
+  if (!parsed.success) throw new CheckoutError(503, "Pollar account verification is unavailable.");
+  const { items, total } = parsed.data.content;
+  const matches = items.filter((user) => user.email?.toLowerCase() === email);
+  if (matches.length !== 1 || total > items.length) {
+    throw new CheckoutError(409, "Use the same verified email in Pollar, then try again after the wallet is ready.");
+  }
+  const solana = matches[0].wallets.filter((wallet) => ["SOLANA", "SOLANA_DEVNET", "SOLANA:DEVNET", "DEVNET"].includes(wallet.network.toUpperCase()));
+  if (solana.length !== 1 || solana[0].public_key !== expectedAddress) {
+    throw new CheckoutError(409, "The connected wallet could not be matched to your Pollar Solana account.");
+  }
+  try {
+    if (new PublicKey(expectedAddress).toBase58() === expectedAddress) return expectedAddress;
+  } catch { /* Reject non-Solana addresses from the provider. */ }
+  throw new CheckoutError(409, "The Pollar Solana wallet address is invalid.");
+}
+
+function expectedAddress(value: unknown) {
+  const address = addressSchema.safeParse(value);
+  if (!address.success) throw new CheckoutError(400, "Enter a valid Solana wallet address.");
+  return address.data;
+}
+
+function dbError(error: { code: string; message: string } | null): never {
+  if (error?.code === "23505") throw new CheckoutError(409, "This payment or transfer already has an active record.");
+  if (error?.message === "idempotency_conflict") throw new CheckoutError(409, "The order key is already tied to a different checkout.");
+  if (error?.message === "payment_unavailable") throw new CheckoutError(409, "This checkout cannot start a new payment.");
+  if (error?.message === "self_payment") throw new CheckoutError(409, "Use a buyer wallet that differs from the store wallet.");
+  if (error?.message === "payment_already_paid") throw new CheckoutError(409, "A different transfer already paid this checkout.");
+  if (error?.message === "public_rate_limit") throw new CheckoutError(429, "This store has several open checkouts. Try again shortly.");
+  if (error?.message === "merchant_missing") throw new CheckoutError(404, "Store not found.");
+  throw new CheckoutError(503, "The checkout store is temporarily unavailable.");
+}
+
+type PaymentRow = {
+  id: string; merchant_name: string; base_units: number; channel: string; expires_at: string;
+  status: string; signature: string | null; order_reference: string | null;
+};
+function view(row: PaymentRow) {
+  const status = row.status === "open" && new Date(row.expires_at).getTime() <= Date.now() ? "expired" : row.status;
+  return paymentViewSchema.parse({
+    id: row.id, merchantName: row.merchant_name, channel: row.channel, amount: String(row.base_units),
+    expiresAt: new Date(row.expires_at).toISOString(), signature: row.signature, status,
+  });
+}
+
+function creationResult(row: PaymentRow, origin: string) {
+  const payment = view(row);
+  const url = new URL("/pay/" + payment.id, origin);
+  url.searchParams.set("t", token(payment.id));
+  return { payment, checkoutUrl: url.toString() };
+}
+
+async function merchantForRequest(request: Request) {
+  const key = request.headers.get("x-store-key");
+  if (key !== null) {
+    if (!/^store_[A-Za-z0-9_-]{43}$/.test(key)) throw new CheckoutError(401, "Store key is invalid.");
+    const digest = createHash("sha256").update(key).digest("hex");
+    const { data, error } = await database().from("merchants").select("id").eq("store_key_hash", digest).maybeSingle();
+    if (error) dbError(error);
+    if (!data) throw new CheckoutError(401, "Store key is invalid.");
+    return { id: data.id as string, channel: "online" };
+  }
+  const user = await requireUser(request);
+  const { data, error } = await database().from("merchants").select("id").eq("owner_id", user.id).maybeSingle();
+  if (error) dbError(error);
+  if (!data) throw new CheckoutError(404, "Set up your merchant account first.");
+  return { id: data.id as string, channel: "counter" };
+}
+
+export async function createPayment(request: Request, input: unknown) {
+  const parsed = createPaymentSchema.safeParse(input);
+  const key = idempotencyKeySchema.safeParse(request.headers.get("idempotency-key"));
+  if (!parsed.success || !key.success) throw new CheckoutError(400, "Enter a valid amount and checkout key.");
+  const merchant = await merchantForRequest(request);
+  const origin = env("APP_ORIGIN");
+  const { data, error } = await database().rpc("create_checkout", {
+    p_merchant: merchant.id, p_channel: merchant.channel, p_base_units: Number(parsed.data.amount),
+    p_order_reference: parsed.data.orderReference ?? null, p_idempotency_key: key.data,
+  });
+  if (error || !data) dbError(error);
+  return creationResult(data as PaymentRow, origin);
+}
+
+const storeSlugSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/);
+
+export async function publicStore(slug: string) {
+  if (!storeSlugSchema.safeParse(slug).success) throw new CheckoutError(404, "Store not found.");
+  const { data, error } = await database().from("merchants").select("name, slug").eq("slug", slug).maybeSingle();
+  if (error) dbError(error);
+  if (!data) throw new CheckoutError(404, "Store not found.");
+  return data as { name: string; slug: string };
+}
+
+export async function createPublicPayment(request: Request, slug: string, input: unknown) {
+  const parsed = createPaymentSchema.pick({ amount: true }).safeParse(input);
+  const key = z.uuid().safeParse(request.headers.get("idempotency-key"));
+  if (!parsed.success || !key.success || !storeSlugSchema.safeParse(slug).success) {
+    throw new CheckoutError(400, "Enter a valid amount and checkout key.");
+  }
+  const origin = env("APP_ORIGIN");
+  if (request.headers.get("origin") !== new URL(origin).origin) throw new CheckoutError(403, "Open the store payment page to continue.");
+  const { data, error } = await database().rpc("create_public_checkout", {
+    p_slug: slug, p_base_units: Number(parsed.data.amount), p_idempotency_key: "public:" + key.data,
+  });
+  if (error || !data) dbError(error);
+  return creationResult(data as PaymentRow, origin);
+}
+
+export async function readCheckout(paymentId: string, supplied: unknown) {
+  requireCheckoutToken(paymentId, supplied);
+  const { data, error } = await database().from("payments").select("*").eq("id", paymentId).maybeSingle();
+  if (error) dbError(error);
+  if (!data) throw new CheckoutError(404, "Checkout not found.");
+  return view(data as PaymentRow);
+}
+
+export async function storePayment(request: Request, paymentId: string) {
+  const merchant = await merchantForRequest(request);
+  const { data, error } = await database().from("payments").select("*")
+    .eq("id", paymentId).eq("merchant_id", merchant.id).maybeSingle();
+  if (error) dbError(error);
+  if (!data) throw new CheckoutError(404, "Checkout not found.");
+  return view(data as PaymentRow);
+}
+
+export async function reserve(request: Request, paymentId: string, input: unknown) {
+  const parsed = z.strictObject({ token: checkoutTokenSchema, wallet: addressSchema }).safeParse(input);
+  if (!parsed.success) throw new CheckoutError(400, "Checkout or payer details are invalid.");
+  requireCheckoutToken(paymentId, parsed.data.token);
+  const user = await requireUser(request);
+  const payer = await pollarWallet(user.email, parsed.data.wallet);
+  const connection = rpc();
+  const [slot, genesis] = await Promise.all([connection.getSlot("finalized"), connection.getGenesisHash()]);
+  if (genesis !== devnetGenesis) throw new CheckoutError(503, "The Solana RPC must target devnet.");
+  const { data, error } = await database().rpc("reserve_checkout", {
+    p_payment: paymentId, p_user: user.id, p_payer: payer, p_issued_slot: slot,
+  });
+  if (error || !data) dbError(error);
+  return { payer, recipient: data.recipient, amount: String(data.base_units), mint: devnetUsdcMint };
+}
+
+export async function verify(request: Request, paymentId: string, input: unknown) {
+  const parsed = z.strictObject({ token: checkoutTokenSchema, signature: signatureSchema.optional() }).safeParse(input);
+  if (!parsed.success) throw new CheckoutError(400, "Checkout or transaction details are invalid.");
+  requireCheckoutToken(paymentId, parsed.data.token);
+  const user = await requireUser(request);
+  const db = database();
+  const { data: attempt, error } = await db.from("payment_attempts").select("*")
+    .eq("payment_id", paymentId).eq("payer_user_id", user.id).maybeSingle();
+  if (error) dbError(error);
+  if (!attempt) throw new CheckoutError(404, "Payment attempt not found.");
+  const payment = await readCheckout(paymentId, parsed.data.token);
+  if (payment.status === "paid" || payment.status === "review") return payment;
+
+  if (parsed.data.signature) {
+    const { error: signatureError } = await db.from("payment_attempts")
+      .update({ observed_signature: parsed.data.signature }).eq("id", attempt.id).eq("status", "reserved");
+    if (signatureError) dbError(signatureError);
+  }
+  return (await verifyReserved(db, rpc(), attempt as AttemptRow, parsed.data.signature)) ?? payment;
+}
+
+type AttemptRow = {
+  id: string; payer: string; recipient: string; base_units: string | number;
+  issued_slot: string | number; observed_signature: string | null;
+};
+
+async function verifyReserved(db: ReturnType<typeof database>, connection: Connection, attempt: AttemptRow, givenSignature?: string) {
+  if (await connection.getGenesisHash() !== devnetGenesis) throw new CheckoutError(503, "The Solana RPC must target devnet.");
+  const candidates = new Set<string>();
+  const observed = givenSignature ?? attempt.observed_signature;
+  if (observed) candidates.add(observed);
+  if (!givenSignature) {
+    const history = await connection.getSignaturesForAddress(new PublicKey(attempt.payer), { limit: 16 }, "finalized");
+    for (const entry of history) if (!entry.err && entry.slot > Number(attempt.issued_slot)) candidates.add(entry.signature);
+  }
+  if (!candidates.size) return null;
+
+  const signatures = [...candidates];
+  const transactions = await connection.getParsedTransactions(signatures, { commitment: "finalized", maxSupportedTransactionVersion: 1 });
+  const matches = transactions.flatMap((tx, index) => tx && matchesUsdcTransfer(tx, {
+    payer: attempt.payer, recipient: attempt.recipient, amount: String(attempt.base_units),
+    issuedSlot: Number(attempt.issued_slot), signature: signatures[index],
+  }) ? [{ tx, signature: signatures[index] }] : []);
+
+  if (matches.length > 1) {
+    const { data, error } = await db.rpc("review_checkout", { p_attempt: attempt.id });
+    if (error || !data) dbError(error);
+    return view(data as PaymentRow);
+  }
+  if (!matches.length) {
+    if (givenSignature && transactions[0]) throw new CheckoutError(422, "This transfer does not match the checkout.");
+    return null;
+  }
+  const { tx, signature } = matches[0];
+  const { data, error: updateError } = await db.rpc("confirm_checkout", {
+    p_attempt: attempt.id, p_signature: signature, p_slot: tx.slot, p_block_time: tx.blockTime ?? null,
+  });
+  if (updateError || !data) dbError(updateError);
+  return view(data as PaymentRow);
+}
+
+export async function reconcile(request: Request) {
+  const secret = env("CRON_SECRET");
+  const equal = (left: string, right: string) => timingSafeEqual(
+    createHash("sha256").update(left).digest(), createHash("sha256").update(right).digest(),
+  );
+  if (secret.length < 32 || !equal(request.headers.get("authorization") ?? "", "Bearer " + secret)) {
+    throw new CheckoutError(401, "Unauthorized.");
+  }
+  const db = database();
+  const { data, error } = await db.from("payment_attempts").select("*").eq("status", "reserved")
+    .order("checked_at", { ascending: true, nullsFirst: true }).order("created_at").limit(3);
+  if (error || !data) dbError(error);
+  const connection = rpc();
+  const outcomes = await Promise.allSettled((data as AttemptRow[]).map(async (attempt) => {
+    const { error: checkedError } = await db.from("payment_attempts").update({ checked_at: new Date().toISOString() })
+      .eq("id", attempt.id).eq("status", "reserved");
+    if (checkedError) dbError(checkedError);
+    return verifyReserved(db, connection, attempt);
+  }));
+  return {
+    checked: data.length,
+    paid: outcomes.filter((item) => item.status === "fulfilled" && item.value?.status === "paid").length,
+    errors: outcomes.filter((item) => item.status === "rejected").length,
+  };
+}
+
+export async function createMerchant(request: Request, input: unknown) {
+  const parsed = z.strictObject({
+    name: z.string().trim().min(1).max(100),
+    slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/),
+    wallet: z.unknown(),
+  }).safeParse(input);
+  if (!parsed.success) throw new CheckoutError(400, "Enter a merchant name and a valid store slug.");
+  const user = await requireUser(request);
+  const wallet = await pollarWallet(user.email, expectedAddress(parsed.data.wallet));
+  const storeKey = "store_" + randomBytes(32).toString("base64url");
+  const { data, error } = await database().from("merchants").insert({
+    owner_id: user.id, name: parsed.data.name, slug: parsed.data.slug, recipient: wallet,
+    store_key_hash: createHash("sha256").update(storeKey).digest("hex"),
+  }).select("id, name, slug, recipient").single();
+  if (error || !data) dbError(error);
+  return { ...data, storeKey };
+}
+
+export async function activity(request: Request) {
+  const user = await requireUser(request);
+  const db = database();
+  const { data: merchant, error: merchantError } = await db.from("merchants").select("id, name, slug, recipient")
+    .eq("owner_id", user.id).maybeSingle();
+  if (merchantError) dbError(merchantError);
+  if (!merchant) return { merchant: null, linkedWallet: null, usdcBalance: null, activity: [] };
+  const [{ data: rows, error }, { data: link, error: linkError }, usdcBalance] = await Promise.all([
+    db.from("payments").select("*").eq("merchant_id", merchant.id)
+      .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(30),
+    db.from("merchant_wallet_links").select("address").eq("merchant_id", merchant.id).maybeSingle(),
+    walletBalance(merchant.recipient),
+  ]);
+  if (error) dbError(error);
+  if (linkError) dbError(linkError);
+  return { merchant, linkedWallet: link?.address ?? null, usdcBalance,
+    activity: (rows as PaymentRow[]).map((row) => ({ payment: view(row), orderReference: row.order_reference, note: null })) };
+}
+
+async function walletBalance(address: string): Promise<string | null> {
+  try {
+    const connection = rpc();
+    if (await connection.getGenesisHash() !== devnetGenesis) return null;
+    const accounts = await connection.getParsedTokenAccountsByOwner(new PublicKey(address), { mint: new PublicKey(devnetUsdcMint) });
+    const canonical = accounts.value.find((entry) => entry.pubkey.toBase58() === usdcAccount(address));
+    if (!canonical) return "0";
+    return z.string().regex(/^[0-9]+$/).parse(canonical.account.data.parsed.info.tokenAmount.amount);
+  } catch { return null; }
+}
+
+export async function walletLink(request: Request, input: unknown) {
+  const parsed = z.discriminatedUnion("action", [
+    z.strictObject({ action: z.literal("challenge"), address: addressSchema }),
+    z.strictObject({ action: z.literal("verify"), challenge: checkoutIdSchema, signature: z.string().regex(/^[a-zA-Z0-9+/]{86}==$/) }),
+  ]).safeParse(input);
+  if (!parsed.success || request.headers.has("x-store-key")) throw new CheckoutError(400, "Wallet proof is invalid.");
+  const merchant = await merchantForRequest(request);
+  const db = database();
+  const details = parsed.data;
+  if (details.action === "challenge") {
+    const message = [
+      "Link wallet to Merchant (Solana devnet)", env("APP_ORIGIN"), "Merchant " + merchant.id,
+      "Wallet " + details.address, "Nonce " + randomBytes(24).toString("base64url"),
+    ].join("\n");
+    const { data, error } = await db.from("wallet_challenges").insert({
+      merchant_id: merchant.id, address: details.address, message,
+    }).select("id, message").single();
+    if (error || !data) dbError(error);
+    return data;
+  }
+  const { data: challenge, error } = await db.from("wallet_challenges").select("*")
+    .eq("id", details.challenge).eq("merchant_id", merchant.id).is("consumed_at", null).maybeSingle();
+  if (error) dbError(error);
+  if (!challenge || new Date(challenge.expires_at).getTime() <= Date.now()) {
+    throw new CheckoutError(409, "This wallet link expired. Start again.");
+  }
+  if (!validWalletSignature(challenge.address, challenge.message, details.signature)) {
+    throw new CheckoutError(422, "The signature does not match this wallet challenge.");
+  }
+  const { data: linked, error: linkError } = await db.rpc("complete_wallet_link", {
+    p_challenge: details.challenge, p_merchant: merchant.id,
+  });
+  if (linkError || !linked) dbError(linkError);
+  return { address: linked.address };
+}

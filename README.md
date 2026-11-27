@@ -2,7 +2,56 @@
 
 Accept Solana payments at the counter and online, then manage both channels from one Android merchant account. Pollar powers wallets and checkout transfers. The product is designed to offer bank withdrawals where an eligible Pollar route is available.
 
-The project is at the planning and repository setup stage. The first build milestone is a Pollar-backed devnet USDC payment that the backend verifies before it appears as paid in the merchant ledger.
+The first implementation supports USDC on Solana devnet. It includes hosted checkout, the Android merchant ledger, fixed-amount QR codes, printable store signs, and a server-side storefront SDK. A checkout becomes paid after the backend verifies a finalized transfer and records it once.
+
+## Run locally
+
+Use Node.js 22.13 or newer and install dependencies from the workspace root.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open `/preview` on the local web server to see the checkout with example data. To accept a real devnet payment, configure the services below before opening `/merchant`.
+
+1. Apply [the checkout SQL migration](supabase/migrations/202611270001_verified_checkout.sql) to a dev Supabase project. Set the email login template to display `{{ .Token }}` for code-based sign-in.
+2. Create a **Test** Pollar app with Solana enabled and register the hosted checkout origin. Enable email sign-in and provision separate merchant and buyer wallets. Fund the buyer with devnet USDC. Configure fee sponsorship or fund the payer with devnet SOL for fees, depending on your Pollar settings. [Pollar quickstart](https://docs.pollar.xyz/docs/getting-started/quickstart) · [Solana support](https://docs.pollar.xyz/docs/core-concepts/chain-support)
+3. Fill in the relevant values from [.env.example](.env.example) in `apps/web/.env.local` and `apps/merchant/.env.local`. Use the same Supabase project in both. Keep backend secrets in the web app. Use a reachable HTTPS checkout URL for Android and set `APP_ORIGIN` to that same public origin when deploying.
+4. Open `/merchant`. Verify your email, connect the Pollar wallet registered for that email, and create a merchant account. The store key appears once. In a separate browser profile, complete a test payment with a different buyer identity and check the verified receipt back in the merchant workspace.
+5. To reconcile a closed checkout, periodically call `/api/internal/reconcile` with `Authorization: Bearer <CRON_SECRET>` from the host’s scheduler. The code includes bounded reconciliation and no scheduler is provisioned by default.
+
+For Android setup and device checks, see [the merchant app README](apps/merchant/README.md).
+
+## Storefront SDK
+
+Call the SDK from the store server. The amount is a string in USDC base units, and the order ID should provide a stable creation key.
+
+```ts
+import { MerchantCheckout } from "@devpack/checkout-sdk";
+
+const checkout = new MerchantCheckout(process.env.CHECKOUT_ORIGIN!, process.env.STORE_KEY!);
+const { payment, checkoutUrl } = await checkout.createPayment({
+  amount: "12500000",
+  orderReference: "shop-order-104",
+  idempotencyKey: "shop-order-104:create",
+});
+
+// Redirect the buyer to checkoutUrl. Read this status from your store's server.
+const status = await checkout.getPayment(payment.id);
+```
+
+Fulfill an order once after its state is `paid`. A buyer redirect indicates navigation only. The package is available in this workspace for integration development.
+
+## Verification
+
+```sh
+npm run typecheck
+npm test
+npm run build
+```
+
+The tests exercise on-chain proof matching, Postgres invariants and row security, signer challenges, and the storefront client contract. Bank withdrawals, SOL conversion, and an authenticated Pollar transfer in a configured app remain separate integration milestones.
 
 ## Project documents
 

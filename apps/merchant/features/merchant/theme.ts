@@ -1,0 +1,40 @@
+import { StyleSheet } from 'react-native'
+
+export const colors = {
+  background: '#F3F4ED',
+  paper: '#FFFFFF',
+  ink: '#15251D',
+  muted: '#516158',
+  rule: '#D9DFD4',
+  deep: '#20382B',
+  accent: '#D6EABE',
+  soft: '#E9EDE3',
+  paid: '#28673D',
+  error: '#8A2C30',
+}
+
+export const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: { gap: 24, padding: 20, paddingBottom: 40 },
+  stack: { gap: 12 },
+  row: { flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'space-between' },
+  split: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', justifyContent: 'space-between' },
+  title: { fontSize: 34, fontWeight: '700', color: colors.ink, letterSpacing: -1.2 },
+  heading: { fontSize: 21, fontWeight: '600', color: colors.ink, letterSpacing: -0.6 },
+  body: { fontSize: 15, color: colors.ink },
+  muted: { fontSize: 14, color: colors.muted },
+  label: { fontSize: 14, color: colors.muted, fontWeight: '600' },
+  balanceCard: { backgroundColor: colors.deep, borderRadius: 24, padding: 22, gap: 18 },
+  balanceLabel: { color: colors.accent, fontSize: 14 },
+  balance: { fontSize: 44, fontWeight: '700', fontVariant: ['tabular-nums'], color: colors.paper, letterSpacing: -1.8 },
+  surface: { padding: 20, gap: 14, borderRadius: 18, backgroundColor: colors.paper },
+  section: { gap: 12 },
+  entry: { paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.rule },
+  input: { minHeight: 48, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.rule, borderRadius: 10, color: colors.ink, backgroundColor: colors.paper, fontSize: 17 },
+  button: { minHeight: 48, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 11, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.deep },
+  buttonText: { color: colors.paper, fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  quietButton: { backgroundColor: colors.soft },
+  quietText: { color: colors.deep },
+  error: { color: colors.error },
+  paid: { color: colors.paid, fontWeight: '700' },
+})
