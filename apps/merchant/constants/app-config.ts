@@ -3,7 +3,7 @@ import { createSolanaDevnet, type SolanaCluster } from '@wallet-ui/react-native-
 
 export class AppConfig {
   static identity: DappIdentity = {
-    name: 'Merchant',
+    name: 'PayOn',
     uri: process.env.EXPO_PUBLIC_APP_ORIGIN ?? 'https://merchant.example.com',
   }
   static networks: SolanaCluster[] = [createSolanaDevnet({ url: 'https://api.devnet.solana.com' })]

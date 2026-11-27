@@ -370,7 +370,7 @@ export async function walletLink(request: Request, input: unknown) {
   const details = parsed.data;
   if (details.action === "challenge") {
     const message = [
-      "Link wallet to Merchant (Solana devnet)", env("APP_ORIGIN"), "Merchant " + merchant.id,
+      "Link wallet to PayOn (Solana devnet)", env("APP_ORIGIN"), "Merchant " + merchant.id,
       "Wallet " + details.address, "Nonce " + randomBytes(24).toString("base64url"),
     ].join("\n");
     const { data, error } = await db.from("wallet_challenges").insert({

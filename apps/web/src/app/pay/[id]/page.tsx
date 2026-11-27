@@ -17,7 +17,7 @@ export default async function PayPage({ params, searchParams }: {
     return <main className="shell checkout-shell"><section className="checkout-card">
       <h1>{missing ? "Checkout not found" : "Checkout unavailable"}</h1>
       <p>{missing ? "Check the link with the merchant." : "Try opening your payment link again in a moment."}</p>
-      <Link href="/" className="text-link">Go to Merchant</Link>
+      <Link href="/" className="text-link">Go to PayOn</Link>
     </section></main>;
   }
 }

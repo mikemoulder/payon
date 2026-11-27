@@ -19,7 +19,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit"
   },
-  "displayName": "Merchant",
+  "displayName": "PayOn",
   "description": "Android merchant workspace for Solana payments",
   "usecase": "Mobile",
   "keywords": [

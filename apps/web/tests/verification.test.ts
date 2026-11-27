@@ -81,7 +81,7 @@ test("verifies a detached wallet signature and rejects the wrong wallet or chall
   const rawKey = createPublicKey({ key: publicKey.export({ type: "spki", format: "der" }), type: "spki", format: "der" })
     .export({ type: "spki", format: "der" }).subarray(-32);
   const address = new PublicKey(rawKey).toBase58();
-  const challenge = "Link this wallet to Merchant";
+  const challenge = "Link this wallet to PayOn";
   const proof = sign(null, Buffer.from(challenge), privateKey).toString("base64");
   assert.equal(validWalletSignature(address, challenge, proof), true);
   assert.equal(validWalletSignature(address, challenge + "!", proof), false);

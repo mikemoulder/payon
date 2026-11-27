@@ -1,6 +1,6 @@
-# Solana merchant payments
+# PayOn product plan
 
-**Working title.** The product name, launch market, and team roles are open. The initial customer is a merchant who sells both in person and online.
+PayOn serves merchants who sell both in person and online. The launch market and team roles are open.
 
 ## Product promise
 

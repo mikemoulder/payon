@@ -1,4 +1,4 @@
-# Solana merchant payments
+# PayOn
 
 Accept Solana payments at the counter and online, then manage both channels from one Android merchant account. Pollar powers wallets and checkout transfers. The product is designed to offer bank withdrawals where an eligible Pollar route is available.
 

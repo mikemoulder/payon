@@ -1,4 +1,4 @@
-# Merchant for Android
+# PayOn for Android
 
 This app was scaffolded with the official [Solana Mobile Expo Kit Minimal template](https://solana.com/developers/templates/expo-kit-minimal). It retains the native Seeker Connect provider for devnet.
 

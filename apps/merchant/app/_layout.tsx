@@ -7,7 +7,7 @@ export default function RootLayout() {
   return (
     <AppProviders>
       <Stack>
-        <Stack.Screen name="index" options={{ title: "Merchant", headerShadowVisible: false }} />
+        <Stack.Screen name="index" options={{ title: "PayOn", headerShadowVisible: false }} />
       </Stack>
       <StatusBar style="auto" />
     </AppProviders>

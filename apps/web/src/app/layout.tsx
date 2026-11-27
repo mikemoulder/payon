@@ -4,7 +4,7 @@ import "@pollar/react/styles.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Merchant Payments",
+  title: "PayOn",
   description: "Solana payments for your counter and online store.",
   robots: { index: false, follow: false },
 };
@@ -13,7 +13,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en"><body>
       <header className="topbar">
-        <Link href="/" className="brand"><span className="brand-mark" aria-hidden="true" /> Merchant</Link>
+        <Link href="/" className="brand"><span className="brand-mark" aria-hidden="true" /> PayOn</Link>
         <span className="environment"><i /> Solana devnet</span>
       </header>
       {children}

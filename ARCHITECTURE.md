@@ -1,4 +1,4 @@
-# Merchant payments architecture
+# PayOn architecture
 
 **Status.** The product in [PRODUCT_PLAN.md](PRODUCT_PLAN.md) has a first devnet USDC implementation. The sections below describe the target design. Checkouts reserve an attempt, validate finalized transfers, and record paid receipts atomically. The current database is dedicated to devnet and uses signed checkout tokens, a stored store-key digest per merchant, and an external-wallet link separate from the Pollar settlement address. Provider-backed conversion, bank payouts, and the authenticated account-binding spike remain unverified. See [README.md](README.md) for the running routes and setup.
 
