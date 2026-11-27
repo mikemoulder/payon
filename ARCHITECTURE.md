@@ -1,0 +1,125 @@
+# Merchant payments architecture
+
+**Status.** Proposed design for the product in [PRODUCT_PLAN.md](PRODUCT_PLAN.md). No app deployment, authenticated Pollar checkout, bank quote, or withdrawal was exercised while writing this document.
+
+**Assumptions.** One merchant owner per account to start, one Solana settlement wallet per merchant and environment, USDC-denominated sales, and one verified cash-out market for the first launch. The team size and hosting account are open.
+
+## System layout
+
+Use one TypeScript workspace with an Expo native Android app, a Next.js app for hosted checkout and backend routes, a small storefront SDK, and Supabase for data, application authentication, and Realtime. Deploy the checkout and APIs together. Use the official Solana Mobile Expo template. A single periodic reconciler can run inside the web deployment through an authenticated scheduled route. It is needed for pending attempts, interrupted browsers, and provider orders that finish after a request ends.
+
+```mermaid
+flowchart LR
+    Store[Online store and checkout SDK]
+    Phone[Android merchant app and MWA]
+    Pay[Hosted checkout from store or QR]
+    API[Next.js API and reconciliation]
+    DB[Supabase Auth, Postgres, and Realtime]
+    Pollar[Pollar SDK, Server API, and ramps]
+    Chain[Solana RPC and on-chain transfers]
+
+    Store -->|create and look up checkout| API
+    Store -->|open checkout| Pay
+    Phone -->|create counter sale or QR sign| API
+    Phone -->|QR opens checkout| Pay
+    Pay -->|create attempt and report signature| API
+    Pay -->|sign in and pay| Pollar
+    Phone -->|merchant wallet and bank withdrawal| Pollar
+    Pollar -->|submit transfers| Chain
+    API -->|verify transactions| Chain
+    API -->|wallet lookup and status reconciliation| Pollar
+    API -->|authorize and persist| DB
+    DB -->|merchant-scoped updates| Phone
+```
+
+| Proposed path | Owns |
+| --- | --- |
+| `apps/merchant` | Android onboarding, balance, activity, payment collection, PDF sharing, wallet linking, and withdrawal UI. |
+| `apps/web` | Merchant payment pages, hosted checkout, sample storefront, API routes, verification, and reconciliation. Keep payment rules in server modules shared by routes and scheduled work. |
+| `packages/checkout-sdk` | Server-only API client for checkout creation and status. Browser integration opens a hosted URL and uses a return URL for navigation. |
+| `packages/contracts` | Runtime-validated request and response schemas, amount and asset definitions, enums, and sanitized test fixtures. Register the shared contracts before parallel work starts. |
+| `supabase/migrations` | Schema, constraints, permissions, RLS policies, and Realtime publications or private channels. |
+
+Pollar controls embedded wallet creation and signing under the configured custody model. Solana determines which transfers settled and what assets a wallet holds. Supabase records what each verified transfer means for a merchant, including order references, notes, and provider payout status. Keep merchant and buyer Pollar sessions scoped to their respective clients. [Pollar chain support](https://docs.pollar.xyz/docs/core-concepts/chain-support) · [Supabase Realtime](https://supabase.com/docs/guides/realtime)
+
+## Identity and wallets
+
+- **Merchant identity.** Supabase Auth owns app identity and merchant access. Provision a Solana wallet through Pollar using a verified email-code session. The backend resolves the Pollar SDK user via the authenticated Server API and checks the exact verified identity, a unique user match, and the eligible Solana wallet before linking it. Record the provider user ID and address per environment. Confirm the provider lookup behavior in the integration spike. Ambiguous identities require manual verification before activation. Recheck the provider binding for a wallet change and audit the change.
+- **Buyer identity.** Maintain a checkout session bound to the payment and a server-verified Pollar payer identity. First test whether Pollar offers a supported server-verifiable proof. The baseline uses a verified Supabase email session plus the same verified Pollar email identity, resolved by the backend with an exact match. Persist only the scoped payer identifier and address needed for reconciliation. The buyer can reuse both sessions across orders. A browser-reported wallet address alone is insufficient to bind a payer.
+- **Merchant Android signing.** Link an external Solana wallet using MWA and a single-use, short-lived, server-issued challenge bound to merchant, wallet, environment, and purpose. Verify and consume it atomically. If the track requires a transaction signature, support a merchant-authorized transfer from that linked wallet into the merchant’s Pollar wallet and verify the resulting Solana transaction. That flow is separate from checkout settlement.
+- **Secrets.** Use publishable Pollar credentials on the client and SecureStore for the native session. Keep Pollar secret keys, store SDK secrets, privileged Supabase credentials, and RPC credentials server-side. No product backend component holds a merchant or buyer private key. [Pollar keys](https://docs.pollar.xyz/docs/getting-started/api-keys) · [Pollar Server API schema](https://server.api.pollar.xyz/openapi.v3.json) · [Mobile Wallet Adapter signing](https://docs.solanamobile.com/get-started/react-native/quickstart)
+
+## Checkout and payment verification
+
+1. **Create.** A store’s server or the Android app creates a checkout with an amount in USDC minor units, merchant, environment, source, and optional order reference. The permanent QR carries an HTTPS URL with a merchant slug. Its hosted form creates a new counter checkout for each amount entered. The fixed-amount QR carries an opaque checkout token. A permanent sign never contains a signing key or a per-order credential.
+2. **Reserve.** Resolve the recipient and accepted token server-side. Bind the checkout attempt to the authenticated payer, receiver, cluster, asset mint or native SOL, exact integer amount, current finalized slot and an expiry policy. Allow one unresolved attempt per checkout. For the Pollar SDK path, also allow one unresolved attempt across checkouts for a given cluster, payer, receiver, asset and amount. A conflicting checkout reports that a matching payment is already in progress. Keep the reservation until reconciliation rules allow it to be released.
+3. **Send.** The hosted client calls Pollar `sendPayment()` with the server-issued destination and amount and captures the returned signature. Persist the immutable attempt before opening wallet approval. A confirmed cancellation before submission can reopen the checkout. If the outcome is unknown, keep the same attempt and recover through chain or provider history. Release it only after definitive failure or reconciliation establishes that it can no longer settle. Checkout expiry alone cannot release a potentially submitted attempt. The stable Solana `sendPayment()` shape exposes destination, amount and mint. App-supplied invoice references and idempotency keys are outside that API contract.
+4. **Verify.** The API treats a submitted signature as a candidate. Fetch the successful transaction on the configured cluster, check its slot and signer for the reserved attempt, and verify the supported transfer instruction, expected recipient or canonical associated token account, expected mint and exact amount. Reject conflicting or ambiguous transfers. On the optional Solana Pay path, also verify the checkout’s reference in the transfer instruction. Wait for finality before reporting `paid` to the store. The UI can show an earlier `confirming` state with the explorer link.
+5. **Commit.** Lock the payment row and save the verified transfer and paid transition in one Postgres transaction. Enforce uniqueness on `(cluster, signature)` for the initial one-transfer checkout flow and one paid transfer per checkout. Repeated verification returns the existing result. Transactions that arrive late or cannot be attributed with confidence go to review. A wallet can receive unrelated deposits, and those affect its chain balance without marking an order paid.
+6. **Publish.** After the database commit, publish a merchant-scoped update or let the authorized subscription deliver the changed row. The Android app fetches fresh state on foreground and reconnect. The online store fetches verified status with its server key. A checkout redirect, client response, or missed Realtime message cannot determine fulfillment.
+
+Use canonical token mint addresses by cluster and integer base units end to end. Transport amounts as decimal strings and use `bigint` in TypeScript calculations. Start with USDC on the happy path. When SOL is offered on a USDC-priced order, reserve an expiring quote with the expected lamports and displayed conversion rate. Use a cluster-specific RPC read for verification. The reconciler scans known signatures and, when a signature was lost, narrows candidate transfers to the recorded payer, recipient, asset, amount, and slot window. Ambiguous matches require review. [Pollar send API](https://docs.pollar.xyz/docs/sdk-reference/pollar-core#pollarsendpaymentparams) · [Solana transfer reference](https://solana.com/developers/docs/tools/solana-pay/quickstart/transfer-requests) · [Solana transaction lookup](https://solana.com/docs/rpc/http/gettransaction)
+
+## Conversion and off-ramp
+
+**Conversion.** A verified SOL payment and its conversion have separate receipts. Record the source payment and received SOL, then any quote, expiry, minimum USDC output, swap signature, and actual USDC received. Keep spendable SOL and actual USDC balances separate from a displayed USDC valuation. When a swap fails, preserve the SOL balance and surface the retry state. Bind the conversion to one live operation per payment and reconcile ambiguous results from that operation before another swap. Reserve any SOL required for fees.
+
+**Automatic conversion.** Use an opt-in setting that is enabled only for a proven wallet and network configuration. SDK documentation describes mainnet Solana swaps with wallet signing, and the observed published swap implementation is on the prerelease line. Start with merchant-approved conversion. Prove limited unattended signing, a configured per-swap maximum, quote expiry, slippage controls, and a stop setting before offering automation. If unavailable, the app keeps SOL and exposes the manual action only where supported. [Pollar chain matrix](https://docs.pollar.xyz/docs/core-concepts/chain-support#on-chain-defi-and-policies) · [Pollar signing and swap changelog](https://github.com/pollar-xyz/pollar/blob/main/CHANGELOG.md)
+
+**Bank withdrawal.** Query the Pollar Sell routes for the merchant’s exact country, source wallet, asset, and environment. Quote the expected payout and disclose fees before approval. Let Pollar handle provider verification, bank details and signing in its supported flow. Store the provider order ID, amount, currency, route, and status. Poll the provider order through a documented client or server path according to the order’s ownership model. A transfer or bridge completing is an intermediate state. The provider’s final payout status determines completion. Treat uncertain submissions as pending until reconciled. [Pollar routes](https://docs.pollar.xyz/docs/operator-guide/ramps/routes) · [Ramp orders](https://docs.pollar.xyz/docs/core-concepts/ramps)
+
+## Storage and state
+
+| Record | Key fields and rules |
+| --- | --- |
+| `merchants` | `id`, owner auth ID, display name, slug, country, QR branding, and conversion preference. Limit the first version to the owner role. |
+| `merchant_wallets` | Merchant, provider user ID, cluster, address, verification state, and ownership history. One active settlement wallet per merchant and cluster. A checkout snapshots the recipient. |
+| `store_keys` | Merchant, environment, key identifier, secret hash, scope, and revocation state. Storefront JS receives only the hosted checkout URL. |
+| `payments` | Merchant, environment, channel, external order reference, checkout token hash, price, proposed asset choices, expiry, state, and private note. Creation idempotency key is unique per merchant and environment. Distinct requests that reuse a key return a conflict. |
+| `payment_attempts` | Payment, verified payer, exact asset and amount, issue slot, expiry, observed signature, and state. Enforce one unresolved attempt per payment and per transfer tuple in Postgres. |
+| `verified_transfers` | Payment, attempt, cluster, signature, source, destination, asset, amount, slot, and finalized timestamp. Unique cluster/signature and one paid transfer per payment. |
+| `settlements` | Merchant, optional source payment, operation type, expected and actual amounts and assets, provider reference, transaction signature, status, and last check time. Track conversions and withdrawals independently. |
+| `wallet_challenges` | Merchant, intended wallet, challenge digest, purpose, expiry, and consumed timestamp. |
+
+| What | Proposed states |
+| --- | --- |
+| Payment | `open` → `confirming` → `paid`. An unpaid payment can become `expired` or `cancelled`. Ambiguous or late evidence goes to `review`. |
+| Attempt | `reserved` → `submitted` → `verified`. Invalid or declined attempts end as `failed` or `cancelled`. `outcome_unknown` stays blocked for reconciliation. |
+| SOL conversion | `received` → `awaiting_approval` → `converting` → `settled`. A failed conversion leaves the sale’s received SOL intact. |
+| Withdrawal | `quoted` → `action_required` or `processing` → `completed`, `failed`, or `held`. Requote expired offers and preserve the provider order reference. |
+
+## Core API and boundaries
+
+| Endpoint | Caller and contract |
+| --- | --- |
+| `POST /api/v1/payments` | Merchant session or scoped store key. Accept amount, order reference, and creation idempotency key. Return `PaymentView` and hosted URL. For entry through a public QR, use a separate rate-limited route with a published merchant slug and server-set counter channel. |
+| `GET /api/v1/payments/{id}` | Authorized merchant or store backend receives `PaymentView`. Hosted checkout access uses an opaque payment token and a redacted view. |
+| `POST /api/v1/payments/{id}/attempts` | Authorized checkout session reserves the payer and chosen asset. Returns `PaymentAttempt` with immutable payment instructions. |
+| `POST /api/v1/payments/{id}/verify` | Scoped attempt session submits a signature. The server returns `confirming`, `paid`, or an actionable error after chain verification. |
+| `GET /api/v1/merchant/activity` | Merchant-scoped, cursor-paginated receipt and settlement feed. Read actual wallet balances through the Pollar wallet interface, with a timestamp and an unavailable state. |
+
+Keep `PaymentView` to ID, merchant display name, channel, price, currency, expiry and status, plus an explorer link when appropriate. Add fields such as private notes only to the merchant receipt. `PaymentAttempt` adds cluster, payer, recipient, token, exact base units and expiry. The store SDK wraps create and get. Use a stable creation idempotency key for an online order and fulfill that order only once, even if a status response is delivered repeatedly. If outbound store webhooks are added later, emit signed events after the verified transfer commits, with retry and deduplication. Checkout creation and polling cover the initial integration.
+
+Apply merchant RLS to activity and Realtime access. Only trusted server writes can mark payments paid or change provider settlement records. Validate checkout tokens along with session scope, API key scope and expiry, and enforce request throttling on public operations. Protect wallet binding and merchant settings with verified authorization. Store private notes off-chain and keep OTPs, secrets, bank account details, and KYC documents out of logs and merchant DB rows. Keep devnet and Live isolated through separate app keys, data partitions, mint allowlists, and explorer URLs. [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security)
+
+## Risk-first implementation and verification
+
+| Order | Build and acceptance check |
+| --- | --- |
+| **0. Integration spike** | Provision one Pollar Test app and two verified identities. Send devnet USDC with the stable SDK, capture the signature, and verify the exact mint, payer, and merchant recipient. Prove the server-side user binding. In parallel, check Android MWA and query a real Sell quote for a candidate market. Confirm the swap/signing and cash-out limitations before deciding what to show live. |
+| **1. First vertical slice** | Deploy a minimal hosted checkout and one Android merchant screen. A counter payment created from the app lands in the merchant activity feed only after backend verification. Save a valid devnet transaction for rehearsal. |
+| **2. Second channel** | Use the SDK from a sample storefront to create and verify a second sale. Verify return-URL handling, store authentication, and that the same order cannot fulfill twice. Add the permanent QR and print the PDF once to check scan reliability. |
+| **3. Money management and Android signing** | Prove SOL receipt handling and the APK’s connect-and-sign flow. Add the bank payout UI behind available quotes. Exercise successful, declined, held, and interrupted flows using real responses when available and labeled fixtures for rehearsal. |
+| **4. Submission proof** | Rehearse under two minutes with a clean install, show the Pollar-backed transfers for both channels and the linked receipts, and open real explorer links. Include cash-out or conversion only at the level actually verified. |
+
+Use focused checks for wrong recipient or mint, mismatched amount or signer, replayed signature, simultaneous verification, duplicate checkout creation, expired and late payments, an app restart after send, pending-to-finalized recovery, and cross-merchant access. Verify local dev, deployed checkout, and the installable Android APK. The build is ready only when both channels pass the same money verification path.
+
+Keep provider calls behind small modules for Pollar, Solana RPC, and Supabase I/O. Use redacted fixtures for confirmed, pending, rejected, and unavailable responses. Fixtures are selected in local or explicitly labeled rehearsal flows. Production timeouts leave a transaction pending or show a real error. Run one bounded provider check per request and let reconciliation pick up unfinished work. Capture correlation IDs and elapsed time for checkout creation, chain verification, conversions, and payouts. Keep the live fallback as a genuine recorded transaction and its explorer link.
+
+If multiple people build, the work can split into Android and print design, checkout and SDK, Pollar and verification, and Supabase and deployment. For one builder, follow the vertical order above. Shared API schemas are the handoff between those work areas.
+
+## Checks completed for this plan
+
+- On November 27, 2026, Pollar’s public Server API health endpoint returned HTTP 200 with `SERVER_API_HEALTH_OK`. The public OpenAPI schema lists SDK users, wallet lookup, and ramp route operations. Solana devnet RPC returned `ok` for `getHealth`. These unauthenticated checks establish reachability and API shape.
+- The npm registry reported `0.12.0` on `latest` and `0.12.1-rc.28` on `next` for `@pollar/core`, `@pollar/react`, and `@pollar/react-native`. The stable package’s Solana payment type exposes destination, amount, and mint. The prerelease package declares `getSolanaSwapQuote()` and `swapSolana()`. Pin compatible stable packages for the checkout spike and evaluate the prerelease swap path separately. [Pollar package registry](https://www.npmjs.com/package/@pollar/core?activeTab=versions)
+- Open launch choices are the country and supported Sell corridor, the production wallet-binding experience, and whether Dev3pack accepts the same project for all three tracks. For Nigeria, no NGN route was verified. [Pollar provider list](https://docs.pollar.xyz/docs/operator-guide/ramps/providers) · [Dev3pack FAQ](https://hack.dev3pack.xyz/faq)

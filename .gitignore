@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build output
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+
+# Environment. NEVER commit these. Commit .env.example instead.
+.env
+.env.local
+.env*.local
+.env.*
+!.env.example
+
+# Local credentials and signing material
+/secrets/
+*-keypair.json
+*.jks
+*.keystore
+
+# Expo and installed workspace skills
+.expo/
+/.agents/skills/
+
+# Contracts
+cache/
+broadcast/*/31337/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor and OS
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+
+# Markdown: README.md ships, and so does every .md file README.md links to.
+# Everything else (CLAUDE.md, handoff.md, memory.md, scratch notes) stays local.
+# A doc that should reach judges gets linked from README.md, then run
+# assets/md-allowlist.sh to regenerate the block below. Do not edit it by hand.
+*.md
+!README.md
+# >>> lock-and-load: markdown linked from README.md (generated, do not edit)
+!/ARCHITECTURE.md
+!/PRODUCT_PLAN.md
+# <<< lock-and-load: markdown linked from README.md
