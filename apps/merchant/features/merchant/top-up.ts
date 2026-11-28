@@ -3,7 +3,7 @@ import {
   findAssociatedTokenPda, getCreateAssociatedTokenIdempotentInstruction, getTransferCheckedInstruction, TOKEN_PROGRAM_ADDRESS,
 } from '@solana-program/token'
 import { devnetUsdcMint, usdcDecimals } from '@devpack/contracts'
-import { isNetworkFailure } from './api'
+import { isNetworkFailure } from './network'
 
 const mint = address(devnetUsdcMint)
 

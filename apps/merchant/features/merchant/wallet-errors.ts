@@ -1,4 +1,4 @@
-import { isNetworkFailure, offlineMessage } from './api'
+import { isNetworkFailure, offlineMessage } from './network'
 
 /** Seeker Connect's error codes (and an empty devnet wallet) in the merchant's words. */
 export function walletErrorMessage(cause: unknown, fallback: string) {

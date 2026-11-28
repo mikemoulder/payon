@@ -1,5 +1,5 @@
 import { AppState } from 'react-native'
-import { isNetworkFailure } from './api'
+import { isNetworkFailure } from './network'
 
 /**
  * Returning from the wallet app, Android can resolve the wallet's promise while PayOn is still in
