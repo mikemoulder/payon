@@ -30,7 +30,7 @@ export default function Privacy() {
     </section>
     <section>
       <h2>Keeping and deleting data</h2>
-      <p>Records are kept while your store exists. You can sign out at any time, and you can ask for your account and store records to be deleted through the contact on PayOn’s dApp Store listing. Transactions already on Solana cannot be deleted by anyone.</p>
+      <p>Records are kept while your store exists. You can sign out at any time, and you can ask for your account and store records to be deleted by writing to the contact below. Transactions already on Solana cannot be deleted by anyone.</p>
     </section>
   </LegalPage>;
 }
