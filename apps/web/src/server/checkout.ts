@@ -845,7 +845,9 @@ export async function walletLink(request: Request, input: unknown) {
     z.strictObject({ action: z.literal("verify"), challenge: checkoutIdSchema, signature: z.string().regex(/^[a-zA-Z0-9+/]{86}==$/) }),
   ]).safeParse(input);
   if (!parsed.success || request.headers.has("x-store-key")) throw new CheckoutError(400, "Wallet proof is invalid.");
-  refuseDemo(await requireUser(request), "linking a wallet");
+  // The shared demo store proves a wallet the same way (single-use challenge, signature check) but
+  // never saves it: every visitor would otherwise replace the last one's linked wallet.
+  const demo = isDemo(await requireUser(request));
   const merchant = await merchantForRequest(request);
   const db = database();
   const details = parsed.data;
@@ -869,9 +871,16 @@ export async function walletLink(request: Request, input: unknown) {
   if (!validWalletSignature(challenge.address, challenge.message, details.signature)) {
     throw new CheckoutError(422, "The signature does not match this wallet challenge.");
   }
+  if (demo) {
+    const { data: consumed, error: consumeError } = await db.from("wallet_challenges").update({ consumed_at: new Date().toISOString() })
+      .eq("id", details.challenge).is("consumed_at", null).select("address").maybeSingle();
+    if (consumeError) dbError(consumeError);
+    if (!consumed) throw new CheckoutError(409, "This wallet link expired. Start again.");
+    return { address: consumed.address, saved: false };
+  }
   const { data: linked, error: linkError } = await db.rpc("complete_wallet_link", {
     p_challenge: details.challenge, p_merchant: merchant.id,
   });
   if (linkError || !linked) dbError(linkError);
-  return { address: linked.address };
+  return { address: linked.address, saved: true };
 }
