@@ -263,6 +263,8 @@ pre.code .k { color: var(--code-k); } pre.code .s { color: var(--code-s); } pre.
 .gate .panel { width: min(100%, 440px); }
 .gate h1 { font-size: 30px; }
 .gate-brand { display: flex; justify-content: space-between; align-items: center; }
+.signin-links { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.signin-links .text-link { appearance: none; border: 0; padding: 0; font: 500 14px var(--font-text); cursor: pointer; background-color: transparent; color: var(--ink); }
 .sitebar__end { display: inline-flex; align-items: center; gap: 10px; }
 .dash-side__theme { display: flex; align-items: center; justify-content: space-between; }
 .theme-toggle { appearance: none; width: 40px; height: 40px; border-radius: var(--r-pill); display: inline-grid; place-items: center; cursor: pointer; color: var(--ink);

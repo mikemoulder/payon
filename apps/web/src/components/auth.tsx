@@ -2,7 +2,7 @@
 
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@supabase/supabase-js";
-import { createLocalStorageAdapter, PollarClient } from "@pollar/core";
+import { createLocalStorageAdapter, PollarClient, type AuthState } from "@pollar/core";
 import { PollarProvider, usePollar } from "@pollar/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -80,23 +80,64 @@ export function useSolanaWallet() {
   return { pollar, address: pollar.verified ? wallet?.address ?? null : null };
 }
 
+/** Pollar's sign-in state, kept current from the SDK. */
+function useAuthState(client: PollarClient) {
+  const [state, setState] = useState<AuthState>(() => client.getAuthState());
+  useEffect(() => {
+    setState(client.getAuthState());
+    return client.onAuthStateChange(setState);
+  }, [client]);
+  return state;
+}
+
+/** Pollar's error codes in the merchant's words; anything else keeps Pollar's own message. */
+function signInError(state: Extract<AuthState, { step: "error" }>) {
+  const code = String(state.errorCode ?? "");
+  if (/CODE|OTP/i.test(code) || /verify code/i.test(state.message ?? "")) return "That code did not work. Send a new code and use the newest email.";
+  if (/EXPIRED|TIMEOUT/i.test(code)) return "The sign-in timed out. Send a new code to try again.";
+  if (/ORIGIN/i.test(code)) return "This address is not allowed to sign in yet. Add it under the Pollar app's allowed origins.";
+  return state.message || "Sign-in failed. Try again.";
+}
+
 /**
- * The only sign-in. Pollar verifies the email and provisions the wallet; once
- * Pollar reports a session, the backend verifies its token and returns the
- * matching PayOn session.
+ * The only sign-in, in PayOn's own form (Pollar's recommended headless flow): the email,
+ * then the one-time code, through @pollar/core. Pollar verifies the email and creates or
+ * reconnects the Solana wallet on the device; once its session is verified, the backend
+ * checks the token and returns the matching PayOn session.
  */
 export function SignIn() {
   const pollar = usePollar();
-  const token = usePollarToken(pollar.getClient());
+  const client = pollar.getClient();
+  const auth = useAuthState(client);
+  const token = usePollarToken(client);
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const pendingEmail = useRef<string | null>(null);
   const tried = useRef<string | null>(null);
 
-  // Runs once per Pollar token, and again when the person asks to retry.
+  // A send waits for the client session that beginEmailLogin() opens.
+  useEffect(() => {
+    if (auth.step === "entering_email" && pendingEmail.current) {
+      const next = pendingEmail.current;
+      pendingEmail.current = null;
+      client.sendEmailCode(next);
+    }
+    if (auth.step === "entering_code") setCode("");
+    if (auth.step === "error") {
+      pendingEmail.current = null;
+      // A failed code ends Pollar's attempt: keep the address so one click sends a new code.
+      if (auth.email) setEmail(auth.email);
+      setError(signInError(auth));
+    }
+  }, [auth, client]);
+
+  // Runs once per verified Pollar token, and again when the person asks to retry.
   useEffect(() => {
     const key = attempt + ":" + token;
-    if (!pollar.isAuthenticated || !token || tried.current === key) return;
+    if (!token || tried.current === key) return;
     tried.current = key;
     setBusy(true);
     setError("");
@@ -113,18 +154,66 @@ export function SignIn() {
         setError(cause instanceof Error ? cause.message : "Sign-in failed. Try again.");
       } finally { setBusy(false); }
     })();
-  }, [pollar.isAuthenticated, token, attempt]);
+  }, [token, attempt]);
 
-  return <div className="form-stack">
-    <p className="hint">Sign in with your email through Pollar. Your Solana wallet is created or reconnected in the same step.</p>
-    {error && <p role="alert" className="notice error">{error}</p>}
-    <button className="button primary" disabled={busy} onClick={() => {
-      setError("");
-      // Already signed in to Pollar: retry the PayOn session instead of reopening the login.
-      if (pollar.isAuthenticated && token) setAttempt((value) => value + 1);
-      else pollar.openLoginModal();
-    }}>{busy ? "Signing you in…" : "Continue with Pollar"}</button>
+  function sendCode(event?: React.FormEvent) {
+    event?.preventDefault();
+    const address = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) { setError("Write an email address with an @, like you@shop.com."); return; }
+    setError("");
+    if (auth.step === "entering_email") client.sendEmailCode(address);
+    else { pendingEmail.current = address; client.beginEmailLogin(); }
+  }
+
+  function verify(event: React.FormEvent) {
+    event.preventDefault();
+    const digits = code.replace(/\s/g, "");
+    if (!/^[0-9]{4,8}$/.test(digits)) { setError("Write the code from the email, digits only."); return; }
+    setError("");
+    client.verifyEmailCode(digits);
+  }
+
+  function restart() {
+    setError(""); setCode(""); pendingEmail.current = null;
+    client.cancelLogin();
+  }
+
+  const step = auth.step;
+  const sending = step === "creating_session" || step === "sending_email" || (step === "entering_email" && pendingEmail.current !== null);
+  const checking = step === "verifying_email_code" || step === "authenticating";
+  const sentTo = step === "entering_code" || step === "verifying_email_code" ? auth.email : null;
+
+  if (token) return <div className="form-stack">
+    {error ? <>
+      <p role="alert" className="notice error">{error}</p>
+      <button className="button primary" onClick={() => setAttempt((value) => value + 1)}>Try again</button>
+      <button className="button secondary" onClick={() => pollar.logout()}>Use a different email</button>
+    </> : <p role="status" className="hint">{busy ? "Opening your store…" : "Signed in."}</p>}
   </div>;
+
+  if (step === "authenticated" || checking) return <p role="status" className="hint">Signing you in and preparing your Solana wallet…</p>;
+
+  if (sentTo) return <form className="form-stack" onSubmit={verify} noValidate>
+    <p className="hint">We sent a code to <strong>{sentTo}</strong>. It comes from Pollar, which holds your Solana wallet.</p>
+    <label>Code from the email
+      <input value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={10} autoFocus required aria-invalid={Boolean(error)} aria-describedby={error ? "signin-error" : undefined} />
+    </label>
+    {error && <p role="alert" id="signin-error" className="notice error">{error}</p>}
+    <button className="button primary" disabled={checking}>{checking ? "Checking the code…" : "Sign in"}</button>
+    <div className="signin-links">
+      <button type="button" className="text-link" onClick={() => { setError(""); client.sendEmailCode(sentTo); }}>Send a new code</button>
+      <button type="button" className="text-link" onClick={restart}>Use a different email</button>
+    </div>
+  </form>;
+
+  return <form className="form-stack" onSubmit={sendCode} noValidate>
+    <label>Email
+      <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" inputMode="email" required autoFocus aria-invalid={Boolean(error)} aria-describedby={error ? "signin-error" : undefined} />
+    </label>
+    {error && <p role="alert" id="signin-error" className="notice error">{error}</p>}
+    <button className="button primary" disabled={sending}>{sending ? "Sending the code…" : "Email me a code"}</button>
+    <p className="hint">New here? The same step creates your account and your Solana wallet.</p>
+  </form>;
 }
 
 /** Ends both sessions so the next person on this device starts clean. */
