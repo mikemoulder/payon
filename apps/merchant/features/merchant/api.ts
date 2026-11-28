@@ -24,7 +24,19 @@ export async function merchantApi(path: string, session: Session, options?: Requ
   headers.set('Authorization', 'Bearer ' + session.access_token)
   if (options?.body) headers.set('Content-Type', 'application/json')
   const response = await fetch(origin + path, { ...options, headers })
-  const body = await response.json()
+  const body = await response.json().catch(() => ({}))
   if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Request failed.')
   return body
+}
+
+/** Exchanges a verified Pollar token (or the shared demo store) for a PayOn session on this device. */
+export async function startSession(path: '/api/v1/auth/pollar' | '/api/v1/auth/demo', token?: string) {
+  if (!origin || !supabase) throw new Error('This build has no PayOn server configured.')
+  const response = await fetch(origin + path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: token ? JSON.stringify({ token }) : undefined,
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Sign-in failed. Try again.')
+  const result = await supabase.auth.setSession({ access_token: data.accessToken, refresh_token: data.refreshToken })
+  if (result.error) throw result.error
 }
