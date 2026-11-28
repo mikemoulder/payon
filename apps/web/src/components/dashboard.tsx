@@ -620,6 +620,9 @@ function Withdraw({ workspace, refresh }: { workspace: Workspace; refresh: () =>
 
   // Only routes that sell the USDC customers pay in can withdraw this balance.
   const usable = (routes ?? []).filter((route) => route.token === devnetUsdcMint);
+  // Pollar's widget opens on "buy" in its default country unless told otherwise; start it on selling
+  // USDC on a route that sells the devnet USDC this store holds (the United States when offered).
+  const route = usable.find((item) => item.country === "US") ?? usable[0];
   const other = (routes ?? []).filter((route) => route.token !== devnetUsdcMint);
   const usdc = workspace.usdcBalance === null ? "unavailable" : formatUsdc(workspace.usdcBalance) + " USDC";
   const sol = workspace.solBalance === null ? "unavailable" : formatSol(workspace.solBalance) + " SOL";
@@ -644,7 +647,7 @@ function Withdraw({ workspace, refresh }: { workspace: Workspace; refresh: () =>
       {other.length > 0 && <p className="hint">
         {[...new Set(other.map((route) => countryName(route.country)))].join(", ")} sells a different USDC token, so your balance shows as 0 there.
       </p>}
-      <div><button type="button" className="button primary" disabled={!usable.length} onClick={() => pollar.openRampModal()}>Continue to bank withdrawal</button></div>
+      <div><button type="button" className="button primary" disabled={!usable.length} onClick={() => pollar.openRampModal({ direction: "sell", asset: "USDC", ...(route ? { country: route.country, fiat: route.currency, rail: route.rail } : {}) })}>Continue to bank withdrawal</button></div>
       <p className="hint">The withdrawal is complete only when Pollar reports the payout, not when the USDC leaves your wallet.</p>
     </div> : <div className="form-stack">
       <p className="hint">{workspace.demo ? "Send USDC from the demo store to any Solana address, up to 5 USDC at a time." : "Send USDC or SOL to another Solana address, such as your own wallet or an exchange deposit address."} Check the address: transfers on Solana cannot be reversed.</p>

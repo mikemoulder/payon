@@ -254,7 +254,7 @@ function BuyerWallet({ address, amount, session, pollar, children }: {
     {usdc === undefined ? null : enough || usdc === null ? children : <>
       <p className="notice" role="status">This order needs {formatUsdc(amount)} USDC and your Pollar wallet has {formatUsdc(usdc)}. Add {formatUsdc((BigInt(amount) - BigInt(usdc)).toString())} USDC, then pay.</p>
       <div className="fund-options">
-        <button type="button" className="button primary" onClick={() => pollar.openRampModal()}><Icon name="deposit" />Buy USDC with Pollar</button>
+        <button type="button" className="button primary" onClick={() => pollar.openRampModal({ direction: "buy", asset: "USDC" })}><Icon name="deposit" />Buy USDC with Pollar</button>
         <button type="button" className="button secondary" onClick={() => pollar.openReceiveModal()}><Icon name="receive" />Show my wallet address</button>
       </div>
       <p className="hint">Buy pays by bank or card where Pollar has a route for your country. Or send USDC on Solana to your wallet address from another wallet or an exchange. Testing on devnet: <a className="text-link" href="https://faucet.circle.com" target="_blank" rel="noreferrer">Circle&apos;s faucet</a> gives free test USDC; choose Solana Devnet and paste your address.</p>

@@ -65,7 +65,7 @@ function WalletPanel({ session, address, pollar }: { session: Session; address: 
     </div>
     <p className="hint">Signed in as {session.user.email}. This is a Solana devnet wallet; send it only devnet USDC or SOL.</p>
     <div className="wallet-actions">
-      <button type="button" className="button primary" onClick={() => pollar.openRampModal()}><Icon name="deposit" />Add USDC</button>
+      <button type="button" className="button primary" onClick={() => pollar.openRampModal({ direction: "buy", asset: "USDC" })}><Icon name="deposit" />Add USDC</button>
       <button type="button" className="button secondary" onClick={() => pollar.openReceiveModal()}><Icon name="receive" />Receive</button>
       <button type="button" className="button secondary" onClick={() => pollar.openSendModal()}><Icon name="withdraw" />Send</button>
       <button type="button" className="button secondary" onClick={() => pollar.openTxHistoryModal()}><Icon name="history" />History</button>
