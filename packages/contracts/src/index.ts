@@ -129,3 +129,35 @@ export const solanaPayRequestSchema = z.strictObject({
   url: z.string().startsWith("solana:"),
 });
 export type SolanaPayRequest = z.infer<typeof solanaPayRequestSchema>;
+
+/**
+ * A fixed-price service an AI agent sells through the PayOn MCP server. The operator
+ * configures the price on the server; the agent only names the service and its job.
+ */
+export const agentServiceIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{1,39}$/);
+export const agentJobIdSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,47}$/);
+export const agentServiceSchema = z.strictObject({
+  store: z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/),
+  id: agentServiceIdSchema,
+  name: z.string().trim().min(1).max(60),
+  description: z.string().trim().min(1).max(300),
+  amount: amountSchema,
+});
+export type AgentService = z.infer<typeof agentServiceSchema>;
+
+/** Order references of agent checkouts: `agent:<service>:<job>`, at most 95 characters, within the 100-character order reference. */
+export function agentOrderReference(serviceId: string, jobId: string) {
+  return "agent:" + agentServiceIdSchema.parse(serviceId) + ":" + agentJobIdSchema.parse(jobId);
+}
+
+export function parseAgentOrderReference(reference: string | null) {
+  const match = reference?.match(/^agent:([a-z0-9][a-z0-9-]{1,39}):([A-Za-z0-9][A-Za-z0-9_.-]{0,47})$/);
+  return match ? { serviceId: match[1], jobId: match[2] } : null;
+}
+
+/** How a checkout is named in the merchant's ledger, on the web dashboard and in the Android app. */
+export function saleLabel(channel: "counter" | "online", orderReference: string | null) {
+  const job = parseAgentOrderReference(orderReference);
+  if (job) return "Agent job " + job.jobId + " · " + job.serviceId;
+  return orderReference ?? (channel === "online" ? "Online order" : "Counter sale");
+}

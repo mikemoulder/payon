@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  analyticsSchema, createPaymentResultSchema, formatAsset, formatSol, formatUsdc, merchantSchema, parseUsdc, workspaceSchema,
+  analyticsSchema, createPaymentResultSchema, formatAsset, formatSol, formatUsdc, merchantSchema, parseUsdc, saleLabel, workspaceSchema,
   type Analytics, type Workspace,
 } from "@devpack/contracts";
 import type { Session } from "@supabase/supabase-js";
@@ -151,7 +151,7 @@ function App({ session, workspace, analytics, error, refresh }: {
   const merchant = workspace.merchant!;
   const rows = useMemo<Row[]>(() => {
     const checkouts: Row[] = workspace.activity.map(({ payment, orderReference, createdAt }) => ({
-      key: payment.id, label: orderReference ?? (payment.channel === "online" ? "Online order" : "Counter sale"),
+      key: payment.id, label: saleLabel(payment.channel, orderReference),
       sub: "Checkout " + payment.id.slice(0, 8), channel: payment.channel,
       amount: payment.amount, asset: "USDC", status: payment.status, at: createdAt ?? null, signature: payment.signature,
     }));

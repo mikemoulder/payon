@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Session } from '@supabase/supabase-js'
 import { Base64 } from 'js-base64'
 import QRCode from 'react-native-qrcode-svg'
-import { createPaymentResultSchema, formatAsset, formatSol, formatUsdc, parseUsdc, workspaceSchema, type Workspace } from '@devpack/contracts'
+import { createPaymentResultSchema, formatAsset, formatSol, formatUsdc, parseUsdc, saleLabel, workspaceSchema, type Workspace } from '@devpack/contracts'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { merchantApi, origin, supabase } from '@/features/merchant/api'
 import { colors, styles } from '@/features/merchant/theme'
@@ -216,7 +216,7 @@ function Ledger({ session }: { session: Session }) {
       {!workspace.activity.length && <Text style={styles.muted}>Your first checkout will appear here.</Text>}
       {workspace.activity.map(({ payment, orderReference }) => <View style={[styles.split, styles.entry]} key={payment.id}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.body}>{orderReference ?? (payment.channel === 'online' ? 'Online order' : 'Counter sale')}</Text>
+          <Text style={styles.body}>{saleLabel(payment.channel, orderReference)}</Text>
           <Text style={payment.status === 'paid' ? styles.paid : styles.muted}>{statuses[payment.status]}</Text>
         </View>
         <View>

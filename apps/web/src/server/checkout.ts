@@ -2,8 +2,8 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { Connection, PublicKey, type ParsedTransactionWithMeta } from "@solana/web3.js";
 import { createClient } from "@supabase/supabase-js";
 import {
-  addressSchema, checkoutIdSchema, checkoutTokenSchema, createPaymentSchema, devnetUsdcMint,
-  idempotencyKeySchema, paymentViewSchema, signatureSchema, type SolanaPayRequest,
+  addressSchema, agentOrderReference, checkoutIdSchema, checkoutTokenSchema, createPaymentSchema, devnetUsdcMint,
+  idempotencyKeySchema, parseAgentOrderReference, paymentViewSchema, signatureSchema, type SolanaPayRequest,
 } from "@devpack/contracts";
 import { z } from "zod";
 import { incomingDeposits } from "./deposits";
@@ -150,16 +150,19 @@ function creationResult(row: PaymentRow, origin: string) {
   return { payment, checkoutUrl: url.toString() };
 }
 
+/** Resolves a store key to its merchant. Only the SHA-256 digest of the key is stored. */
+export async function merchantForStoreKey(key: string) {
+  if (!/^store_[A-Za-z0-9_-]{43}$/.test(key)) throw new CheckoutError(401, "Store key is invalid.");
+  const digest = createHash("sha256").update(key).digest("hex");
+  const { data, error } = await database().from("merchants").select("id, slug, name").eq("store_key_hash", digest).maybeSingle();
+  if (error) dbError(error);
+  if (!data) throw new CheckoutError(401, "Store key is invalid.");
+  return data as { id: string; slug: string; name: string };
+}
+
 async function merchantForRequest(request: Request) {
   const key = request.headers.get("x-store-key");
-  if (key !== null) {
-    if (!/^store_[A-Za-z0-9_-]{43}$/.test(key)) throw new CheckoutError(401, "Store key is invalid.");
-    const digest = createHash("sha256").update(key).digest("hex");
-    const { data, error } = await database().from("merchants").select("id").eq("store_key_hash", digest).maybeSingle();
-    if (error) dbError(error);
-    if (!data) throw new CheckoutError(401, "Store key is invalid.");
-    return { id: data.id as string, channel: "online" };
-  }
+  if (key !== null) return { id: (await merchantForStoreKey(key)).id, channel: "online" };
   const user = await requireUser(request);
   const { data, error } = await database().from("merchants").select("id").eq("owner_id", user.id).maybeSingle();
   if (error) dbError(error);
@@ -221,6 +224,79 @@ export async function storePayment(request: Request, paymentId: string) {
   if (error) dbError(error);
   if (!data) throw new CheckoutError(404, "Checkout not found.");
   return view(data as PaymentRow);
+}
+
+/**
+ * Creates, or returns, the checkout for one agent job. The job's order reference is also its
+ * creation key, so a retry returns the original checkout with the price it was created at,
+ * even if the operator has changed the service price since.
+ */
+export async function createAgentCheckout(merchant: { id: string }, service: { id: string; amount: string }, jobId: string) {
+  const reference = agentOrderReference(service.id, jobId);
+  const origin = env("APP_ORIGIN");
+  const db = database();
+  const { data: existing, error: existingError } = await db.from("payments").select("*")
+    .eq("merchant_id", merchant.id).eq("idempotency_key", reference).maybeSingle();
+  if (existingError) dbError(existingError);
+  if (existing) return { ...creationResult(existing as PaymentRow, origin), created: false };
+  const { data, error } = await db.rpc("create_checkout", {
+    p_merchant: merchant.id, p_channel: "online", p_base_units: Number(service.amount),
+    p_order_reference: reference, p_idempotency_key: reference,
+  });
+  if (error || !data) dbError(error);
+  return { ...creationResult(data as PaymentRow, origin), created: true };
+}
+
+/**
+ * Verified status of an agent checkout. Only checkouts this store created for agent jobs are
+ * visible. While a payment attempt is unresolved, each read runs one bounded on-chain check
+ * (at most every three seconds per attempt), so an agent polling the status sees the payment
+ * finalize even when the buyer closed the checkout page and no scheduler is running.
+ */
+export async function agentCheckoutStatus(merchant: { id: string }, paymentId: string) {
+  const db = database();
+  const load = async () => {
+    const { data, error } = await db.from("payments").select("*")
+      .eq("id", paymentId).eq("merchant_id", merchant.id).like("order_reference", "agent:%").maybeSingle();
+    if (error) dbError(error);
+    if (!data) throw new CheckoutError(404, "Checkout not found.");
+    return data as PaymentRow;
+  };
+  let row = await load();
+  if (row.status === "open" || row.status === "confirming") {
+    const { data: attempt, error } = await db.from("payment_attempts").select("*")
+      .eq("payment_id", paymentId).eq("status", "reserved").maybeSingle();
+    if (error) dbError(error);
+    if (attempt) {
+      const cutoff = new Date(Date.now() - 3_000).toISOString();
+      const { data: claimed, error: claimError } = await db.from("payment_attempts")
+        .update({ checked_at: new Date().toISOString() }).eq("id", attempt.id).eq("status", "reserved")
+        .or(`checked_at.is.null,checked_at.lt.${cutoff}`).select("id");
+      if (claimError) dbError(claimError);
+      if (claimed?.length) {
+        try { await verifyReserved(db, rpc(), attempt as AttemptRow); }
+        catch (cause) { console.error("Agent status check failed", cause instanceof Error ? cause.name : "UnknownError"); }
+        row = await load();
+      }
+    }
+  }
+  const job = parseAgentOrderReference(row.order_reference);
+  const result = { ...creationResult(row, env("APP_ORIGIN")), serviceId: job?.serviceId ?? null, jobId: job?.jobId ?? null, receipt: null as null | {
+    signature: string; payer: string | null; slot: number; recordedAt: string; explorerUrl: string;
+  } };
+  if (result.payment.status !== "paid") return result;
+  const { data: transfer, error } = await db.from("verified_transfers").select("signature, slot, recorded_at, attempt_id")
+    .eq("payment_id", paymentId).maybeSingle();
+  if (error) dbError(error);
+  if (!transfer) return result;
+  const { data: attempt, error: attemptError } = await db.from("payment_attempts").select("payer").eq("id", transfer.attempt_id).maybeSingle();
+  if (attemptError) dbError(attemptError);
+  result.receipt = {
+    signature: transfer.signature, payer: attempt?.payer ?? null, slot: Number(transfer.slot),
+    recordedAt: new Date(transfer.recorded_at).toISOString(),
+    explorerUrl: "https://explorer.solana.com/tx/" + transfer.signature + "?cluster=devnet",
+  };
+  return result;
 }
 
 export async function reserve(request: Request, paymentId: string, input: unknown) {
