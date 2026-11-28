@@ -1,0 +1,24 @@
+# What `vercel deploy` from the repository root never uploads.
+**/node_modules
+**/.next
+**/.env
+**/.env.*
+!**/.env.example
+**/.data
+**/.vercel
+**/.expo
+apps/merchant/android
+apps/merchant/ios
+# Local working notes (not part of the product).
+handoff.md
+memory.md
+AGENTS.md
+CLAUDE.md
+PHOTO_SOURCES.md
+POLLAR_*.md
+SDK_PUBLISH_PLAN.md
+hack_tracks.md
+.agents
+.claude
+**/.taste-skill
+**/*.tsbuildinfo
