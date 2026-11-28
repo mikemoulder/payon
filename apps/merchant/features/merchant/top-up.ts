@@ -25,3 +25,9 @@ export async function topUpInstructions(from: Address, to: Address, baseUnits: b
     getTransferCheckedInstruction({ source, mint, destination, authority: owner, amount: baseUnits, decimals: usdcDecimals }),
   ]
 }
+
+/** The devnet USDC this wallet holds, in base units (0 when it has no USDC account yet). */
+export async function usdcHeld(rpc: { getTokenAccountBalance: (account: Address) => { send: () => Promise<{ value: { amount: string } }> } }, owner: Address) {
+  const [account] = await findAssociatedTokenPda({ owner, mint, tokenProgram: TOKEN_PROGRAM_ADDRESS })
+  try { return BigInt((await rpc.getTokenAccountBalance(account).send()).value.amount) } catch { return 0n }
+}

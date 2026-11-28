@@ -1,5 +1,6 @@
 import { Platform } from 'react-native'
 import { createLocalStorageAdapter, PollarClient, type AuthState } from '@pollar/core'
+import { installPollarFetch } from './pollar-fetch'
 
 /** Only a publishable testnet key may ship in the app; secret keys stay on the server. */
 export const pollarKey = process.env.EXPO_PUBLIC_POLLAR_PUBLISHABLE_KEY
@@ -13,6 +14,7 @@ let client: Promise<PollarClient> | undefined
 export function pollarClient() {
   if (!pollarKey || !pollarConfigured) return Promise.reject(new Error('Pollar sign-in is not configured in this build.'))
   client ??= (async () => {
+    if (Platform.OS !== 'web') installPollarFetch(process.env.EXPO_PUBLIC_APP_ORIGIN?.replace(/\/$/, ''))
     const storage = Platform.OS === 'web' ? createLocalStorageAdapter()
       : await (await import('@pollar/core/adapters/expo')).createSecureStoreAdapter()
     return new PollarClient({ apiKey: pollarKey, storage })

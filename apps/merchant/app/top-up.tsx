@@ -5,11 +5,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
 import { address } from '@solana/kit'
 import { ArrowDown, Check, ExternalLink, Smartphone, Store, X } from 'lucide-react-native'
-import { parseUsdc } from '@devpack/contracts'
+import { formatUsdc, parseUsdc } from '@devpack/contracts'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { explorerUrl, shortAddress } from '@/features/merchant/ledger'
 import { useWorkspace } from '@/features/merchant/session'
-import { topUpInstructions } from '@/features/merchant/top-up'
+import { topUpInstructions, usdcHeld } from '@/features/merchant/top-up'
+import { walletErrorMessage } from '@/features/merchant/wallet-errors'
 import { Button, Card, Field, IconBubble, Notice, Text } from '@/features/ui/primitives'
 import { radius, space, useTheme } from '@/features/ui/theme'
 
@@ -35,13 +36,18 @@ export default function TopUp() {
     try {
       const units = BigInt(parseUsdc(amount))
       const account = wallet.account ?? await wallet.connect()
+      const held = await usdcHeld(wallet.client.rpc, account.address)
+      if (held < units) {
+        throw new Error(held === 0n
+          ? 'This wallet has no devnet USDC yet. Get some at faucet.circle.com (Solana Devnet), then try again.'
+          : 'This wallet holds ' + formatUsdc(held.toString()) + ' devnet USDC. Enter that or less.')
+      }
       const signature = await wallet.sendTransactions(await topUpInstructions(account.address, address(store.recipient), units))
       setSent(signature)
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined)
       void refresh()
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'The wallet did not send the transfer.'
-      setError(/insufficient|0x1\b/i.test(message) ? 'This wallet does not hold enough devnet USDC or SOL for the fee.' : message)
+      setError(walletErrorMessage(cause, 'The wallet did not send the transfer.'))
     } finally { setBusy(false) }
   }
 
@@ -83,12 +89,16 @@ export default function TopUp() {
               <Text variant="bodyStrong">{wallet.account ? shortAddress(wallet.account.address, 6) : 'Wallet on this phone'}</Text>
             </View>
           </View>
-          <View style={{ paddingLeft: space.lg + 8, height: 0, overflow: 'visible', zIndex: 1 }}>
-            <View style={{ position: 'absolute', top: -12, width: 24, height: 24, borderRadius: 12, backgroundColor: theme.ink, alignItems: 'center', justifyContent: 'center' }}>
-              <ArrowDown size={14} color={theme.inverse} strokeWidth={2.6} />
+          {/* The arrow sits in the icon column between the two rows: money moves down, into the store. */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg }}>
+            <View style={{ width: 40, alignItems: 'center' }}>
+              <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: theme.ink, alignItems: 'center', justifyContent: 'center' }}>
+                <ArrowDown size={15} color={theme.inverse} strokeWidth={2.6} />
+              </View>
             </View>
+            <View style={{ flex: 1, height: 0.5, backgroundColor: theme.hairline }} />
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderTopWidth: 0.5, borderTopColor: theme.hairline }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg }}>
             <IconBubble icon={Store} />
             <View style={{ flex: 1 }}>
               <Text variant="caption" tone="secondary">To</Text>

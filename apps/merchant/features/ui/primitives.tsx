@@ -112,11 +112,11 @@ export function IconBubble({ icon: IconComponent, tone = 'neutral', size = 40 }:
 }
 
 export type PillTone = 'positive' | 'pending' | 'negative' | 'neutral'
-export function Pill({ label, tone = 'neutral', dot }: { label: string; tone?: PillTone; dot?: boolean }) {
+export function Pill({ label, tone = 'neutral', dot, align = 'flex-start' }: { label: string; tone?: PillTone; dot?: boolean; align?: 'flex-start' | 'center' | 'flex-end' }) {
   const theme = useTheme()
   const [background, color] = tone === 'positive' ? [theme.positiveSoft, theme.positive] : tone === 'pending' ? [theme.pendingSoft, theme.pending]
     : tone === 'negative' ? [theme.negativeSoft, theme.negative] : [theme.sunken, theme.secondary]
-  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: background, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: align, backgroundColor: background, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
     {dot && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />}
     <RNText style={{ fontFamily: fonts.semibold, fontSize: 12, color }}>{label}</RNText>
   </View>

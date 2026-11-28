@@ -70,7 +70,7 @@ export default function Receipt() {
         </View>
         <Text variant="callout" tone="secondary" numberOfLines={1}>{item.title}</Text>
         <Text variant="display" numeric>{(paid ? '+' : '') + formatAsset(item.asset, item.amount)}</Text>
-        <Pill label={paid ? 'Received · finalized' : statusLabel[item.status]} tone={statusTone[item.status]} dot />
+        <Pill label={paid ? 'Received · finalized' : statusLabel[item.status]} tone={statusTone[item.status]} dot align="center" />
       </View>
 
       {item.status === 'review' && <Notice tone="negative" title="This payment needs review"

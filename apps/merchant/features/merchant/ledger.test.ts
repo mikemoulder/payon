@@ -73,3 +73,22 @@ describe('top up', () => {
     await expect(topUpInstructions(from, to, 0n)).rejects.toThrow()
   })
 })
+
+describe('pollar fetch', () => {
+  it('adds the origin and rebuilds the response only for Pollar requests', async () => {
+    const { pollarFetch } = await import('./pollar-fetch')
+    const seen: { url: string; origin: string | null }[] = []
+    const base = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push({ url: String(input), origin: new Headers(init?.headers).get('Origin') })
+      return { status: 403, statusText: 'Forbidden', headers: new Headers({ 'x-a': '1' }), text: async () => '{"code":"X"}' } as unknown as Response
+    }) as typeof fetch
+    const wrapped = pollarFetch(base, 'https://getpayon.vercel.app')
+    const response = await wrapped('https://sdk.api.pollar.xyz/v3/auth/session', { method: 'POST', body: '{}' })
+    expect(response).toBeInstanceOf(Response)
+    expect(response.status).toBe(403)
+    expect(await response.text()).toBe('{"code":"X"}')
+    expect(seen[0].origin).toBe('https://getpayon.vercel.app')
+    await wrapped('https://example.com/x')
+    expect(seen[1]).toEqual({ url: 'https://example.com/x', origin: null })
+  })
+})

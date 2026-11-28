@@ -63,7 +63,7 @@ export default function Home() {
       </View>
     </Pressable>}
 
-    {!workspace.linkedWallet && !workspace.demo && <Card style={{ gap: space.md }}>
+    {!workspace.linkedWallet && !wallet.verified && <Card style={{ gap: space.md }}>
       <View style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}>
         <IconBubble icon={Smartphone} />
         <View style={{ flex: 1, gap: 2 }}>
@@ -72,7 +72,7 @@ export default function Home() {
         </View>
       </View>
       {Boolean(wallet.error) && <Text variant="caption" tone="negative">{wallet.error}</Text>}
-      <Button size="md" title={wallet.account ? 'Sign to link' : 'Connect wallet'} busy={wallet.busy} onPress={() => void wallet.link()} />
+      <Button size="md" title={wallet.account ? 'Sign to verify' : 'Connect wallet'} busy={wallet.busy} onPress={() => void wallet.link()} />
     </Card>}
 
     {analytics && <WeekCard days={analytics.days.slice(-7)} />}

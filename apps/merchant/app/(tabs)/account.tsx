@@ -14,9 +14,10 @@ export default function Account() {
   const theme = useTheme()
   const { workspace, session } = useWorkspace()
   const { signOut } = useSession()
-  const { link, busy, error, account } = useLinkWallet()
+  const { link, busy, error, account, verified } = useLinkWallet()
   const merchant = workspace?.merchant
   if (!workspace || !merchant) return null
+  const linkedAddress = workspace.linkedWallet ?? verified
 
   function confirmSignOut() {
     Alert.alert('Sign out of PayOn?', 'You can sign back in with your Pollar email.', [
@@ -32,7 +33,7 @@ export default function Account() {
       </View>
       <Text variant="title">{merchant.name}</Text>
       <Text variant="callout" tone="secondary">{session.user.email}</Text>
-      {workspace.demo && <Pill label="Shared demo store" tone="pending" />}
+      {workspace.demo && <Pill label="Shared demo store" tone="pending" align="center" />}
     </View>
 
     <Group title="Store">
@@ -45,10 +46,13 @@ export default function Account() {
       <Row icon={ArrowUp} label="Withdraw to bank or address" onPress={openWithdraw} last />
     </Group>
 
-    <Group title="Linked wallet" footer={error || 'Prove you control a Solana wallet on this phone with Mobile Wallet Adapter. It is separate from your Pollar settlement wallet.'}>
-      <Row icon={workspace.linkedWallet ? Link2 : Smartphone} label={workspace.linkedWallet ? 'Linked' : busy ? 'Waiting for your wallet…' : account ? 'Sign the link message' : 'Connect a wallet'}
-        value={workspace.linkedWallet ? shortAddress(workspace.linkedWallet, 5) : undefined}
-        onPress={workspace.demo ? undefined : () => void link()} last />
+    <Group title="Linked wallet" footer={error || (workspace.demo
+      ? 'In the shared demo store your wallet is verified with a signature but not saved, so the next visitor starts fresh.'
+      : 'Prove you control a Solana wallet on this phone with Mobile Wallet Adapter. It is separate from your Pollar settlement wallet.')}>
+      <Row icon={linkedAddress ? Link2 : Smartphone}
+        label={linkedAddress ? (workspace.linkedWallet ? 'Linked' : 'Verified') : busy ? 'Waiting for your wallet…' : account ? 'Sign to verify' : 'Connect a wallet'}
+        value={linkedAddress ? shortAddress(linkedAddress, 5) : undefined}
+        onPress={linkedAddress ? undefined : () => void link()} last />
     </Group>
 
     <Group title="More">
