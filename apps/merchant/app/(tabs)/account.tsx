@@ -1,7 +1,7 @@
 import { Alert, View } from 'react-native'
 import Constants from 'expo-constants'
 import { router } from 'expo-router'
-import { ArrowDown, ArrowUp, Building2, Globe, LayoutDashboard, Link2, LogOut, Network, Smartphone, Store } from 'lucide-react-native'
+import { ArrowDown, ArrowUp, Building2, Globe, LayoutDashboard, Link2, FileText, LogOut, Network, Shield, Smartphone, Store } from 'lucide-react-native'
 import { useLinkWallet } from '@/features/merchant/use-link-wallet'
 import { initials, shortAddress } from '@/features/merchant/ledger'
 import { openPage, openWithdraw, storeUrl } from '@/features/merchant/links'
@@ -54,6 +54,8 @@ export default function Account() {
     <Group title="More">
       <Row icon={LayoutDashboard} label="Web dashboard" onPress={() => openPage('/dashboard')} />
       <Row icon={Globe} label="Docs" onPress={() => openPage('/docs')} />
+      <Row icon={FileText} label="Terms of service" onPress={() => openPage('/terms')} />
+      <Row icon={Shield} label="Privacy policy" onPress={() => openPage('/privacy')} />
       <Row icon={Network} label="Network" value={'Solana devnet · v' + (Constants.expoConfig?.version ?? '1.0.0')} last />
     </Group>
 
