@@ -164,6 +164,8 @@
 .ui-avatar[data-tone="4"] { --h: 220; }
 .ui-avatar[data-tone="5"] { --h: 20; }
 .ui-avatar--md { width: 32px; height: 32px; font-size: 13px; }
+.ui-avatar--photo { overflow: hidden; background: var(--u-bg); }
+.ui-avatar--photo img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
 .ui-avatar--accent { background: var(--u-accent); color: var(--u-accent-ink); box-shadow: none; }
 
 /* the product's own mark (an assistant, a bot): an ink disc with a four-point spark. It is the ink,
