@@ -1,10 +1,8 @@
-import { useState } from 'react'
 import { Alert, View } from 'react-native'
 import Constants from 'expo-constants'
-import { Base64 } from 'js-base64'
-import { ArrowUp, Building2, Globe, LayoutDashboard, Link2, LogOut, Network, Smartphone, Store } from 'lucide-react-native'
-import { useSeekerWallet } from '@/components/seeker-wallet-provider'
-import { merchantApi } from '@/features/merchant/api'
+import { router } from 'expo-router'
+import { ArrowDown, ArrowUp, Building2, Globe, LayoutDashboard, Link2, LogOut, Network, Smartphone, Store } from 'lucide-react-native'
+import { useLinkWallet } from '@/features/merchant/use-link-wallet'
 import { initials, shortAddress } from '@/features/merchant/ledger'
 import { openPage, openWithdraw, storeUrl } from '@/features/merchant/links'
 import { useSession, useWorkspace } from '@/features/merchant/session'
@@ -14,32 +12,11 @@ import { fonts, space, useTheme } from '@/features/ui/theme'
 
 export default function Account() {
   const theme = useTheme()
-  const { workspace, session, refresh } = useWorkspace()
+  const { workspace, session } = useWorkspace()
   const { signOut } = useSession()
-  const wallet = useSeekerWallet()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { link, busy, error, account } = useLinkWallet()
   const merchant = workspace?.merchant
   if (!workspace || !merchant) return null
-
-  /** Proves control of an external wallet with a single-use, server-issued challenge (Mobile Wallet Adapter). */
-  async function linkWallet() {
-    if (busy) return
-    setBusy(true); setError('')
-    try {
-      const account = wallet.account ?? await wallet.connect()
-      const challenge = await merchantApi('/api/v1/merchant/wallet', session, {
-        method: 'POST', body: JSON.stringify({ action: 'challenge', address: account.address }),
-      }) as { id: string; message: string }
-      const message = new TextEncoder().encode(challenge.message)
-      const signature = extractSignature(await wallet.signMessages(message), message)
-      await merchantApi('/api/v1/merchant/wallet', session, {
-        method: 'POST', body: JSON.stringify({ action: 'verify', challenge: challenge.id, signature: Base64.fromUint8Array(signature) }),
-      })
-      await refresh()
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'The wallet could not be linked.') }
-    finally { setBusy(false) }
-  }
 
   function confirmSignOut() {
     Alert.alert('Sign out of PayOn?', 'You can sign back in with your Pollar email.', [
@@ -64,13 +41,14 @@ export default function Account() {
     </Group>
 
     <Group title="Payouts" footer="Bank payouts run on Pollar’s test environment, so the transfer to your bank is simulated.">
+      <Row icon={ArrowDown} label="Top up from my wallet" onPress={() => router.push('/top-up')} />
       <Row icon={ArrowUp} label="Withdraw to bank or address" onPress={openWithdraw} last />
     </Group>
 
     <Group title="Linked wallet" footer={error || 'Prove you control a Solana wallet on this phone with Mobile Wallet Adapter. It is separate from your Pollar settlement wallet.'}>
-      <Row icon={workspace.linkedWallet ? Link2 : Smartphone} label={workspace.linkedWallet ? 'Linked' : busy ? 'Waiting for your wallet…' : wallet.account ? 'Sign the link message' : 'Connect a wallet'}
+      <Row icon={workspace.linkedWallet ? Link2 : Smartphone} label={workspace.linkedWallet ? 'Linked' : busy ? 'Waiting for your wallet…' : account ? 'Sign the link message' : 'Connect a wallet'}
         value={workspace.linkedWallet ? shortAddress(workspace.linkedWallet, 5) : undefined}
-        onPress={workspace.demo ? undefined : () => void linkWallet()} last />
+        onPress={workspace.demo ? undefined : () => void link()} last />
     </Group>
 
     <Group title="More">
@@ -83,13 +61,4 @@ export default function Account() {
       <Row icon={LogOut} label="Sign out" destructive onPress={confirmSignOut} last />
     </Group>
   </Screen>
-}
-
-function extractSignature(signed: Uint8Array, message: Uint8Array) {
-  if (signed.length === 64) return signed
-  if (signed.length === message.length + 64) {
-    if (message.every((byte, index) => signed[index + 64] === byte)) return signed.slice(0, 64)
-    if (message.every((byte, index) => signed[index] === byte)) return signed.slice(-64)
-  }
-  throw new Error('The wallet returned an unsupported signature payload.')
 }

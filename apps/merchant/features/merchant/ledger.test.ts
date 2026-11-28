@@ -58,3 +58,18 @@ describe('keypad', () => {
     expect(centsToBaseUnits('')).toBe('0')
   })
 })
+
+describe('top up', () => {
+  it('builds an idempotent account create and one checked USDC transfer to the store', async () => {
+    const { topUpInstructions } = await import('./top-up')
+    const { address } = await import('@solana/kit')
+    const from = address('8WNueiJ8mBhmXNaV1f2Y3jmrXqU3cPNx1qQr6nZy8cJ7')
+    const to = address('EByKhd55n3HdPybmvhrgmdyiHoJyhS4H4SggJ8w9T7AK')
+    const [create, transfer] = await topUpInstructions(from, to, 2_500_000n)
+    expect(create.programAddress).toBe('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL')
+    expect(transfer.programAddress).toBe('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
+    expect(transfer.data?.[0]).toBe(12)
+    await expect(topUpInstructions(from, from, 1n)).rejects.toThrow()
+    await expect(topUpInstructions(from, to, 0n)).rejects.toThrow()
+  })
+})

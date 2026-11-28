@@ -1,17 +1,19 @@
 import { Pressable, View } from 'react-native'
 import { router } from 'expo-router'
-import { ArrowUp, Plus, QrCode, ReceiptText, ShieldAlert } from 'lucide-react-native'
+import { ArrowDown, ArrowUp, Plus, QrCode, ReceiptText, ShieldAlert, Smartphone } from 'lucide-react-native'
 import { formatSol, formatUsdc } from '@devpack/contracts'
 import { greeting, initials, splitAmount } from '@/features/merchant/ledger'
 import { LedgerRow } from '@/features/merchant/ledger-row'
 import { openWithdraw } from '@/features/merchant/links'
 import { useWorkspace } from '@/features/merchant/session'
-import { Card, Divider, Empty, Notice, Pill, QuickAction, Screen, SectionHeader, Text } from '@/features/ui/primitives'
+import { useLinkWallet } from '@/features/merchant/use-link-wallet'
+import { Button, Card, Divider, Empty, IconBubble, Notice, Pill, QuickAction, Screen, SectionHeader, Text } from '@/features/ui/primitives'
 import { fonts, radius, space, useTheme } from '@/features/ui/theme'
 
 export default function Home() {
   const theme = useTheme()
   const { workspace, analytics, items, refresh, refreshing, error } = useWorkspace()
+  const wallet = useLinkWallet()
   const merchant = workspace?.merchant
   if (!workspace || !merchant) return null
   const review = items.filter((item) => item.status === 'review').length
@@ -46,7 +48,7 @@ export default function Home() {
         <QuickAction onHero label="Charge" icon={Plus} onPress={() => router.navigate('/sell')} />
         <QuickAction onHero label="Withdraw" icon={ArrowUp} onPress={openWithdraw} />
         <QuickAction onHero label="Store QR" icon={QrCode} onPress={() => router.navigate('/store')} />
-        <QuickAction onHero label="Activity" icon={ReceiptText} onPress={() => router.navigate('/activity')} />
+        <QuickAction onHero label="Top up" icon={ArrowDown} onPress={() => router.push('/top-up')} />
       </View>
     </View>
 
@@ -60,6 +62,18 @@ export default function Home() {
         </View>
       </View>
     </Pressable>}
+
+    {!workspace.linkedWallet && !workspace.demo && <Card style={{ gap: space.md }}>
+      <View style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}>
+        <IconBubble icon={Smartphone} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="bodyStrong">Link your Solana wallet</Text>
+          <Text variant="caption" tone="secondary">Sign one message in your wallet app to prove it’s yours. Then top up from it any time.</Text>
+        </View>
+      </View>
+      {Boolean(wallet.error) && <Text variant="caption" tone="negative">{wallet.error}</Text>}
+      <Button size="md" title={wallet.account ? 'Sign to link' : 'Connect wallet'} busy={wallet.busy} onPress={() => void wallet.link()} />
+    </Card>}
 
     {analytics && <WeekCard days={analytics.days.slice(-7)} />}
 

@@ -48,7 +48,7 @@ export function ledger(workspace: Workspace): LedgerItem[] {
   })
   const deposits = workspace.deposits.filter((deposit) => !verified.has(deposit.signature)).map((deposit): LedgerItem => ({
     key: 'd:' + deposit.signature + ':' + deposit.asset, kind: 'deposit', id: deposit.signature + ':' + deposit.asset,
-    channel: 'sign', title: 'Store sign payment', asset: deposit.asset, amount: deposit.amount, status: 'paid',
+    channel: 'sign', title: deposit.source && deposit.source === workspace.linkedWallet ? 'Top up from your wallet' : 'Store sign payment', asset: deposit.asset, amount: deposit.amount, status: 'paid',
     signature: deposit.signature, at: deposit.receivedAt, orderReference: null, note: null, agentJob: null, source: deposit.source,
   }))
   return [...payments, ...deposits].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
