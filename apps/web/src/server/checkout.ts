@@ -623,6 +623,21 @@ export async function createMerchant(request: Request, input: unknown) {
   return { ...data, storeKey };
 }
 
+/**
+ * Issues a new store key and retires the old one at once: checkout SDK calls and MCP agents
+ * using the old key get 401 from then on. The new key is returned once and only its digest is kept.
+ */
+export async function replaceStoreKey(request: Request) {
+  const user = await requireUser(request);
+  const storeKey = "store_" + randomBytes(32).toString("base64url");
+  const { data, error } = await database().from("merchants")
+    .update({ store_key_hash: createHash("sha256").update(storeKey).digest("hex") })
+    .eq("owner_id", user.id).select("id");
+  if (error) dbError(error);
+  if (!data?.length) throw new CheckoutError(404, "Set up your merchant account first.");
+  return { storeKey };
+}
+
 export async function activity(request: Request) {
   const user = await requireUser(request);
   const db = database();

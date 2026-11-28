@@ -184,7 +184,7 @@ function App({ session, workspace, analytics, error, refresh }: {
       {view === "overview" && <Overview session={session} workspace={workspace} analytics={analytics} rows={rows} review={review} refresh={refresh} openPayments={() => setView("payments")} />}
       {view === "payments" && <Payments rows={rows} />}
       {view === "sign" && <StoreSign workspace={workspace} />}
-      {view === "developers" && <Developers />}
+      {view === "developers" && <Developers session={session} />}
     </main>
   </div>;
 }
@@ -434,7 +434,7 @@ function NewCheckout({ session, refresh }: { session: Session; refresh: () => Pr
   </section>;
 }
 
-function Developers() {
+function Developers({ session }: { session: Session }) {
   return <>
     <Head title="Developers" lead="Take payments in an online store with the checkout SDK. Your server holds the store key; the browser only sees the hosted checkout link." />
     <div className="grid-2">
@@ -460,9 +460,43 @@ function Developers() {
       <section className="card" aria-labelledby="keys-h">
         <h2 id="keys-h">Store key</h2>
         <p className="hint">The key was shown once when the store was created. Keep it on your server only; it can create checkouts for this store.</p>
+        <StoreKey session={session} />
         <h2 style={{ marginTop: 8 }}>AI agents</h2>
-        <p className="hint">MCP tools for agents that sell a service are in development: the agent creates a checkout for a job and delivers once PayOn confirms the payment.</p>
+        <p className="hint">Agents that sell a service connect to the MCP server at <code>/mcp</code> with this key. They create a checkout for each job and deliver once PayOn reports it paid. Prices come from the services set for your store.</p>
+        <a className="text-link" href="/docs">Read the docs</a>
       </section>
     </div>
   </>;
+}
+
+/** Replaces the store key. The old key stops working at once, so it is a two-step action. */
+function StoreKey({ session }: { session: Session }) {
+  const [step, setStep] = useState<"idle" | "confirm" | "busy">("idle");
+  const [key, setKey] = useState("");
+  const [error, setError] = useState("");
+  async function replace() {
+    setStep("busy");
+    setError("");
+    try {
+      setKey(z.object({ storeKey: z.string() }).parse(await checkoutApi("/api/v1/merchant/store-key", session, { method: "POST" })).storeKey);
+      setStep("idle");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The key could not be replaced.");
+      setStep("idle");
+    }
+  }
+  if (key) return <div className="form-stack">
+    <p className="hint">Your new key. Save it now: PayOn shows it only once. The old key no longer works.</p>
+    <div className="copy-row"><code>{key}</code><CopyButton value={key} /></div>
+  </div>;
+  return <div className="form-stack">
+    {step === "confirm" ? <>
+      <p className="hint">Servers and agents using the current key will stop working until you give them the new one.</p>
+      <div className="copy-row">
+        <button className="button primary small" onClick={() => void replace()}>Replace key</button>
+        <button className="button secondary small" onClick={() => setStep("idle")}>Cancel</button>
+      </div>
+    </> : <button className="button secondary small" disabled={step === "busy"} onClick={() => setStep("confirm")}>{step === "busy" ? "Replacing…" : "Replace store key"}</button>}
+    {error && <p role="alert" className="notice error">{error}</p>}
+  </div>;
 }
