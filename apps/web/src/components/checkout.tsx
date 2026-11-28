@@ -136,7 +136,7 @@ function WalletPayment({ payment, request, token, onUpdate }: {
   }, [payment.id, token, onUpdate]);
 
   return <div className="form-stack wallet-pay">
-    <p className="hint">Scan with your Solana wallet, or open it on this device. Send exactly {formatUsdc(request.amount)} USDC on devnet.</p>
+    <p className="hint">Scan this with your wallet's main scanner (the scan icon on Phantom's or Solflare's home screen), not the Send screen, which reads only plain addresses. Switch the wallet to devnet first; it fills in {formatUsdc(request.amount)} USDC for you.</p>
     <div className="qr-frame">
       {qr ? <img src={qr} width={240} height={240} alt="Solana Pay QR code for this checkout" /> : <span className="hint">Drawing QR code…</span>}
     </div>
