@@ -5,7 +5,7 @@ import {
   type AddressLookupTableAccount, type TransactionInstruction,
 } from "@solana/web3.js";
 import { z } from "zod";
-import { CheckoutError, env, requireDemoUser } from "./checkout";
+import { CheckoutError, database, env, requireDemoUser } from "./checkout";
 import { usdcAccount } from "./verify-transfer";
 
 /**
@@ -42,11 +42,25 @@ function cap() {
   return value > 0n ? value : 5000000n;
 }
 
-/** At most 30 signatures a minute and 20 USDC of withdrawals an hour for the whole demo store, so
- *  no single visitor empties it for the next one. Kept in memory: a restart resets both. */
+/** At most 30 signatures a minute per server instance, and 20 USDC of withdrawals an hour for the
+ *  whole demo store, so no single visitor empties it for the next one. The hourly total lives in
+ *  Postgres (reserve_demo_withdrawal) so it holds across serverless instances; the in-memory list
+ *  is only the fallback while that migration is not applied. */
 const recent: number[] = [];
 const withdrawn: { at: number; amount: bigint }[] = [];
 const hourlyLimit = 20_000_000n;
+async function reserveWithdrawal(amount: bigint) {
+  const { data, error } = await database().rpc("reserve_demo_withdrawal", { p_amount: amount.toString(), p_limit: hourlyLimit.toString() });
+  if (!error) {
+    if (data !== true) throw new CheckoutError(429, "The demo store has sent its 20 USDC for this hour. Try again later.");
+    return;
+  }
+  // PGRST202: the function is not in the schema yet (migration 202611280004 not applied).
+  if (error.code !== "PGRST202") throw new CheckoutError(503, "The demo store's withdrawal limit could not be checked. Try again.");
+  console.warn("reserve_demo_withdrawal is missing; using this instance's in-memory hourly limit");
+  withinHourlyLimit(amount);
+}
+
 function withinHourlyLimit(amount: bigint) {
   const now = Date.now();
   while (withdrawn.length && now - withdrawn[0].at > 3_600_000) withdrawn.shift();
@@ -165,7 +179,7 @@ export async function demoWalletSign(request: Request, input: unknown) {
   const signers = transaction.message.staticAccountKeys.slice(0, transaction.message.header.numRequiredSignatures).map((key) => key.toBase58());
   const verdict = assessDemoTransaction(message.instructions, signers, wallet, cap());
   if (!verdict.ok) throw new CheckoutError(403, verdict.reason);
-  withinHourlyLimit(verdict.amount);
+  await reserveWithdrawal(verdict.amount);
   transaction.sign([keypair]);
   console.info("Demo wallet signed a withdrawal of", verdict.amount.toString(), "USDC base units");
   const signed = Buffer.from(transaction.serialize());
