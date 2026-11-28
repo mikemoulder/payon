@@ -199,8 +199,12 @@ function Overview({ session, workspace, analytics, rows, review, refresh, openPa
   refresh: () => Promise<void>; openPayments: () => void;
 }) {
   const sales = analytics ? analytics.counts.paid + analytics.counts.deposits : null;
+  const [withdrawing, setWithdrawing] = useState(false);
   return <>
-    <Head title="Overview" lead="Verified payments to your store over the last 30 days. Every figure comes from a finalized Solana transaction." />
+    <Head title="Overview" lead="Verified payments to your store over the last 30 days. Every figure comes from a finalized Solana transaction.">
+      <button type="button" className="button primary" aria-expanded={withdrawing} onClick={() => setWithdrawing((open) => !open)}>Withdraw</button>
+    </Head>
+    {withdrawing && <Withdraw workspace={workspace} refresh={refresh} onClose={() => setWithdrawing(false)} />}
     <section className="grid-kpi" aria-label="Key figures">
       <Kpi label="Available USDC" value={workspace.usdcBalance === null ? "Unavailable" : formatUsdc(workspace.usdcBalance)} unit={workspace.usdcBalance === null ? "" : "USDC"} sub="In your settlement wallet" />
       <Kpi label="SOL balance" value={workspace.solBalance === null ? "Unavailable" : formatSol(workspace.solBalance)} unit={workspace.solBalance === null ? "" : "SOL"} sub="Kept as SOL, not converted" />
@@ -462,6 +466,86 @@ function NewCheckout({ session, refresh }: { session: Session; refresh: () => Pr
         <div className="copy-row"><a className="text-link" href={url} target="_blank" rel="noreferrer">Open checkout ↗</a><CopyButton value={url} /></div></div>
     </div>}
   </section>;
+}
+
+type WithdrawMode = "bank" | "address";
+type SolanaRoute = { country: string; currency: string; rail: string; token: string | null };
+
+/**
+ * Withdraw from the store's settlement wallet, either to a bank (a Pollar sell order) or to a
+ * Solana address (a Pollar send). Pollar runs both flows: bank details, identity checks and
+ * signing stay with Pollar and never reach PayOn. The panel only opens them once the signed-in
+ * Pollar wallet is this store's settlement wallet, so funds can only leave the wallet the
+ * dashboard reports.
+ */
+function Withdraw({ workspace, refresh, onClose }: { workspace: Workspace; refresh: () => Promise<void>; onClose: () => void }) {
+  const { pollar, address } = useSolanaWallet();
+  const [mode, setMode] = useState<WithdrawMode>("bank");
+  const [routes, setRoutes] = useState<SolanaRoute[] | null>(null);
+  const [routeError, setRouteError] = useState("");
+  const settlement = workspace.merchant!.recipient;
+  const ownWallet = address === settlement;
+
+  useEffect(() => {
+    if (!ownWallet) return;
+    let live = true;
+    pollar.getClient().getRampRoutes("OFFRAMP").then((answer) => {
+      if (!live) return;
+      setRoutes(answer.routes.filter((route) => route.asset.chain === "SOLANA" && route.asset.code === "USDC")
+        .map((route) => ({ country: route.fiat.country, currency: route.fiat.currency, rail: route.fiat.rail, token: route.asset.identifier })));
+    }).catch((cause) => { if (live) setRouteError(cause instanceof Error ? cause.message : "Pollar did not answer."); });
+    return () => { live = false; };
+  }, [pollar, ownWallet]);
+
+  // Pollar's modals have no close callback: refresh the balances when the person comes back.
+  useEffect(() => {
+    const again = () => void refresh();
+    window.addEventListener("focus", again);
+    return () => window.removeEventListener("focus", again);
+  }, [refresh]);
+
+  // Only routes that sell the USDC customers pay in can withdraw this balance.
+  const usable = (routes ?? []).filter((route) => route.token === devnetUsdcMint);
+  const other = (routes ?? []).filter((route) => route.token !== devnetUsdcMint);
+  const usdc = workspace.usdcBalance === null ? "unavailable" : formatUsdc(workspace.usdcBalance) + " USDC";
+  const sol = workspace.solBalance === null ? "unavailable" : formatSol(workspace.solBalance) + " SOL";
+  return <section className="card withdraw" aria-labelledby="withdraw-h">
+    <div className="card-head">
+      <h2 id="withdraw-h">Withdraw</h2>
+      <button type="button" className="button secondary small" onClick={onClose}>Close</button>
+    </div>
+    <p className="hint">Available: {usdc} and {sol} in your settlement wallet <code>{short(settlement)}</code>.</p>
+    <div className="filters" role="group" aria-label="Withdraw to">
+      <button type="button" aria-pressed={mode === "bank"} onClick={() => setMode("bank")}>To bank</button>
+      <button type="button" aria-pressed={mode === "address"} onClick={() => setMode("address")}>To address</button>
+    </div>
+    {!ownWallet ? <p role="alert" className="notice error">
+      {address ? `You are signed in to Pollar with ${short(address)}, which is not this store's settlement wallet. ` : "Your Pollar wallet is not ready. "}
+      Sign in with the store's Pollar account to withdraw.
+    </p> : mode === "bank" ? <div className="form-stack">
+      <p className="hint">Sell USDC for your local currency, paid to your bank account. Pollar shows the rate, fees and payout before you approve, and asks for an identity check and your bank details the first time.</p>
+      {routeError ? <p className="notice error">{routeError}</p>
+        : routes === null ? <p className="hint">Finding bank routes…</p>
+        : usable.length === 0 ? <p className="notice">No bank route for the USDC your customers pay in is turned on for this app.</p>
+        : <p className="hint">Pick one of these countries in the next step: {usable.map((route) => `${countryName(route.country)} (${route.currency}, ${railName(route.rail)})`).join(", ")}.</p>}
+      {other.length > 0 && <p className="hint">
+        {[...new Set(other.map((route) => countryName(route.country)))].join(", ")} sells a different USDC token, so your balance shows as 0 there.
+      </p>}
+      <div><button type="button" className="button primary" disabled={!usable.length} onClick={() => pollar.openRampModal()}>Continue to bank withdrawal</button></div>
+      <p className="hint">The withdrawal is complete only when Pollar reports the payout, not when the USDC leaves your wallet.</p>
+    </div> : <div className="form-stack">
+      <p className="hint">Send USDC or SOL to another Solana address, such as your own wallet or an exchange deposit address. Check the address: transfers on Solana cannot be reversed.</p>
+      <div><button type="button" className="button primary" onClick={() => pollar.openSendModal()}>Continue to send</button></div>
+    </div>}
+  </section>;
+}
+
+function countryName(code: string) {
+  try { return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code; } catch { return code; }
+}
+
+function railName(rail: string) {
+  return ({ BANK_TRANSFER: "bank transfer", PIX: "PIX", SPEI: "SPEI", PSE: "PSE", ACH: "ACH", BREB: "Bre-B", QR: "QR", CASH: "cash", CARD: "card", HOSTED: "hosted" } as Record<string, string>)[rail] ?? rail;
 }
 
 type ProbeResult = { ok: true; value: unknown } | { ok: false; error: string };
