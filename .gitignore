@@ -59,3 +59,6 @@ Thumbs.db
 
 # npm credentials (never commit or upload)
 .npmrc
+
+# local hackathon workflow settings
+hackathon.yml
