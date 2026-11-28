@@ -23,6 +23,7 @@ export function OrderState({ id, amount, checkoutUrl, initial }: { id: string; a
     <p className="order__head">Paid. We are packing your order.</p>
     <p>PayOn checked the payment on Solana before we packed anything{state.packedAt ? `, at ${new Date(state.packedAt).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" })}` : ""}.</p>
     {state.signature && <a className="link" href={`https://explorer.solana.com/tx/${state.signature}?cluster=devnet`} target="_blank" rel="noreferrer">See the payment on Solana Explorer</a>}
+    <a className="link" href={new URL("/wallet", checkoutUrl).href} target="_blank" rel="noreferrer">Paid with Pollar? Manage your Pollar wallet</a>
   </div>;
   if (state?.status === "review") return <div className="order__state stack-4" role="status">
     <p className="order__head">Your payment is with the shop for a check.</p>

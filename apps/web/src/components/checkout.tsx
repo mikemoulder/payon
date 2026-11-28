@@ -214,6 +214,7 @@ function PollarPayment({ payment, token, onUpdate, onBack }: {
         <button className="button primary" disabled={busy} onClick={() => void complete(true)}>{busy ? "Checking payment…" : `Pay ${formatUsdc(payment.amount)} USDC`}</button>
       </BuyerWallet>}
     {onBack && <button className="button secondary" type="button" onClick={onBack}>Choose another way to pay</button>}
+    {session && <a className="text-link" href="/wallet" target="_blank" rel="noreferrer">Manage your Pollar wallet ↗</a>}
   </div>;
 }
 
