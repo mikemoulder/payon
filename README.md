@@ -15,6 +15,12 @@ The first implementation supports USDC on Solana devnet. It includes hosted chec
 
 A checkout holds one payment attempt at a time, so a buyer cannot pay the same checkout through both methods at once. Transfers that carry the reference but do not match exactly, such as a wrong amount, go to review.
 
+## Demo store
+
+Tollmark is a demo clothing store (`apps/shop`, port 3002) that sells four garments and checks out through the storefront SDK. Its Buy button creates the checkout on the shop's server, and its order page marks an order packed once PayOn reports it paid. Tollmark is also a PayOn merchant that anyone can open: on the dashboard's sign-in page, **Open the demo store** signs in without an email code. The shared account has no Pollar wallet, so withdrawals are off, and the server refuses to replace its store key or link a wallet.
+
+To set it up, set `DEMO_MERCHANT_EMAIL` and `NEXT_PUBLIC_DEMO_STORE=true` in `apps/web/.env.local`, then run `npm run seed:demo` once. It creates the demo user, a devnet settlement wallet (its key kept outside the repo) and the merchant, and writes the store key into `apps/shop/.env.local`. Start the shop with `npm run dev:shop`.
+
 ## Run locally
 
 Use Node.js 22.13 or newer and install dependencies from the workspace root.

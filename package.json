@@ -15,6 +15,8 @@
     "build": "npm run build -w @devpack/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test -w @devpack/web",
-    "agent:example": "npm run start -w @devpack/agent-example --"
+    "agent:example": "npm run start -w @devpack/agent-example --",
+    "dev:shop": "npm run dev -w @devpack/shop",
+    "seed:demo": "node --env-file=apps/web/.env.local apps/web/scripts/seed-demo-store.mjs"
   }
 }

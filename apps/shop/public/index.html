@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en" data-type="product" data-radius="soft" data-buttons="arrow" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tollmark: workwear shirts and jackets, paid in USDC</title>
+<meta name="description" content="A demo workwear store on Solana devnet: four garments from 7.20 USDC, checked out through PayOn with Pollar or any Solana wallet.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tollmark: workwear shirts and jackets, paid in USDC">
+<meta property="og:description" content="Four garments from 7.20 USDC, checked out through PayOn on Solana devnet.">
+<meta property="og:image" content="share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#e5e1d8">
+<!-- <link rel="canonical" href="https://[the shop's domain]/"> stays a comment until the demo has a domain -->
+<meta name="site-kind" content="other">
+<meta name="page-type" content="product">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
+<style>
+:root {
+  --p-bg: #e5e1d8; --p-surface: #dad5ca; --p-ink: #2a1d17; --p-muted: #65564c;
+  --p-accent: #456f3a; --p-accent-ink: #ffffff; --p-action: #456f3a; --p-action-ink: #ffffff;
+  --p-inv-bg: #2a1d17; --p-inv-surface: #352822; --p-inv-ink: #e5e1d8; --p-inv-muted: #9e968e;
+  --p-inv-accent: #e5e1d8; --p-inv-accent-ink: #2a1d17; --p-inv-action: #e5e1d8; --p-inv-action-ink: #2a1d17;
+  --font-display: "Figtree", system-ui, sans-serif;
+  --font-text: "Figtree", system-ui, sans-serif;
+  --display-weight: 400;
+  --display-tracking: -0.025em;
+  --display-tracking-xl: -0.035em;
+}
+</style>
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/word-highlight/moment.js">
+<!-- page CSS: the panels of each card group, and the buy row inside a product card -->
+<style>
+  #range .panel { --p-h: 220px; }
+  .buy { display: flex; gap: var(--s-4); align-items: end; flex-wrap: wrap; }
+  .buy .field { margin: 0; min-width: 96px; }
+  .buy select { height: 44px; }
+  .price { font-family: var(--font-display); font-size: var(--t-card); }
+  @media (min-width: 1024px) and (max-width: 1279px) { #range .panel { --p-h: 190px; } }
+  /* on a tablet the four product cards stay two across, so the range fills its two screens */
+  @media (min-width: 640px) and (max-width: 1023px) { #range .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } #range .grid > .card { grid-column: auto; } #range .panel { --p-h: 380px; } }
+  /* on a tablet the two cloth photographs stack, each lower, so the pair fits one screen */
+  @media (min-width: 640px) and (max-width: 1023px) { #cloth .frame { --ratio: 45% !important; } }
+  /* the phone hero: the first sentence of the lead and the main button, so the hero ends inside the screen */
+  @media (max-width: 639px) { .phone-cut, .hero .btn--secondary { display: none; } }
+  /* a phone keeps each card to its picture, name, price and buy row, so the four fit the range's two screens */
+  @media (max-width: 639px) { #range .panel { --p-h: 120px; } #range .card__line { display: none; } #questions .section-head p { display: none; } #range-h .muted { display: none; } #paying .frame { --ratio: 115% !important; } }
+</style>
+</head>
+<body>
+<!-- type: product (site-kind other): a demo workwear store that checks out through PayOn
+     deal: hero product, nav nav-mega, close close-photo, footer footer-dark, rhythm dark-band (#cloth), buttons arrow, mark wordmark
+     palette green-mat-chocolate (warm stone ground and a green accent answer the wool, flannel and denim in the photographs), type figtree (fraunces dealt first; it failed hero-lines at 390 and 1024)
+     moments: word-highlight in #promise
+     plan: hero (the flannel shirts, 1) · range (four garments with prices and Buy, 2) · promise (word-highlight statement, 1)
+           · cloth (twill and denim close up, dark band, 1) · questions (FAQ, 1) · paying (three steps beside the PayOn checkout, 1) · footer.closing (close-photo, 1) -->
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="#top">Tollmark</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item">
+        <a class="nav__link" href="#range">Range <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-3">
+              <p class="t-label">Shirts and jackets</p>
+              <a href="#item-flannel-overshirt">Flannel overshirt<span>Brushed cotton check, 8.40 USDC</span></a>
+              <a href="#item-denim-jacket">Denim work jacket<span>Snap front and cuffs, 12.60 USDC</span></a>
+            </div>
+            <div class="menu-col span-3">
+              <p class="t-label">Knit and trousers</p>
+              <a href="#item-wool-jumper">Wool crew jumper<span>Grey wool, ribbed hems, 9.80 USDC</span></a>
+              <a href="#item-twill-chinos">Twill chinos<span>Cotton twill, five colours, 7.20 USDC</span></a>
+            </div>
+            <a class="menu-card span-3 start-10" href="#cloth">
+              <div class="panel"><img class="frame__img" src="assets/img/photo-f27105697-500.jpg" alt="The cuff of a dark denim jacket with two steel snap buttons" width="500" height="331"></div>
+              <span class="t-card">The cloth up close</span>
+              <span class="t-small muted">Twill weave and denim snaps</span>
+            </a>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="#cloth">Cloth</a></div>
+      <div class="nav__item"><a class="nav__link" href="#paying">Paying</a></div>
+      <div class="nav__item"><a class="nav__link" href="#questions">Questions</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="#range">Order from the range</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero hero--product" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text hero__in">
+      <div class="hero__head">
+        <div>
+          <h1 id="hero-h">Workwear you pay for in USDC</h1>
+          <p class="hero__lead">Shirts, knits and chinos from <span data-assumed>7.20 USDC</span>.<span class="phone-cut"> Pay with Pollar or any Solana wallet; we pack once the payment is final.</span></p>
+        </div>
+        <div class="btn-row"><a class="btn btn--primary" href="#range">Order from the range<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#paying">See how paying works</a></div>
+      </div>
+      <div class="hero__stage">
+        <img src="assets/img/photo-f39190527-1280.jpg" srcset="assets/img/photo-f39190527-500.jpg 500w, assets/img/photo-f39190527-960.jpg 960w, assets/img/photo-f39190527-1280.jpg 1280w" sizes="(max-width: 639px) 167vw, 100vw" width="1280" height="962" alt="Flannel shirts in green, blue and grey checks, folded side by side" style="--ly-pos: 50% 55%" fetchpriority="high" decoding="async" data-source="stand-in" data-subject="flannel shirts">
+      </div>
+    </div></div>
+  </section>
+
+  <section class="section g2" id="range" aria-labelledby="range-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="range-h">Shirts, jackets, jumpers and chinos. <span class="muted">Sizes S to XL, each garment checked out on its own.</span></h2>
+        </div>
+        <div class="grid">
+          <article class="card card--row card--open span-6" id="item-flannel-overshirt">
+            <div class="panel"><img class="frame__img" src="assets/img/photo-f82148241-960.jpg" srcset="assets/img/photo-f82148241-500.jpg 500w, assets/img/photo-f82148241-960.jpg 960w" sizes="(max-width: 1023px) 100vw, 50vw" width="960" height="960" alt="A teal and navy check flannel shirt on a dress form against a shingled wall" style="object-position: 50% 30%" loading="lazy" decoding="async" data-source="stand-in" data-subject="flannel overshirt"></div>
+            <h3>Flannel overshirt</h3>
+            <p class="card__line">Brushed cotton check with two chest pockets, cut to wear over a T-shirt.</p>
+            <p class="price" data-assumed>8.40 USDC</p>
+            <form class="buy" action="/api/orders" method="post">
+              <input type="hidden" name="item" value="flannel-overshirt"><input type="hidden" name="key" value="">
+              <div class="field"><label for="size-flannel">Size</label><select id="size-flannel" name="size"><option>S</option><option selected>M</option><option>L</option><option>XL</option></select></div>
+              <button class="btn btn--secondary" type="submit">Buy for 8.40 USDC</button>
+            </form>
+          </article>
+          <article class="card card--row card--open span-6" id="item-denim-jacket">
+            <div class="panel"><img class="frame__img" src="assets/img/photo-f194512665-960.jpg" srcset="assets/img/photo-f194512665-500.jpg 500w, assets/img/photo-f194512665-960.jpg 960w" sizes="(max-width: 1023px) 100vw, 50vw" width="960" height="640" alt="The front of a blue denim jacket with metal buttons and a chest pocket" loading="lazy" decoding="async" data-source="stand-in" data-subject="denim jacket"></div>
+            <h3>Denim work jacket</h3>
+            <p class="card__line">Mid-blue denim with metal buttons, chest pockets and buttoned cuffs.</p>
+            <p class="price" data-assumed>12.60 USDC</p>
+            <form class="buy" action="/api/orders" method="post">
+              <input type="hidden" name="item" value="denim-jacket"><input type="hidden" name="key" value="">
+              <div class="field"><label for="size-denim">Size</label><select id="size-denim" name="size"><option>S</option><option selected>M</option><option>L</option><option>XL</option></select></div>
+              <button class="btn btn--secondary" type="submit">Buy for 12.60 USDC</button>
+            </form>
+          </article>
+        </div>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-6" id="item-wool-jumper">
+          <div class="panel"><img class="frame__img" src="assets/img/photo-f49108519.jpg" srcset="assets/img/photo-f49108519-500.jpg 500w, assets/img/photo-f49108519-960.jpg 960w, assets/img/photo-f49108519.jpg 1280w" sizes="(max-width: 639px) 160vw, (max-width: 1023px) 80vw, 75vw" width="1280" height="610" alt="A grey wool crew-neck jumper laid flat with its sleeves out" loading="lazy" decoding="async" data-source="stand-in" data-subject="wool jumper"></div>
+          <h3>Wool crew jumper</h3>
+          <p class="card__line">Grey wool knit with ribbed cuffs and hem, warm enough for a cold workshop.</p>
+            <p class="price" data-assumed>9.80 USDC</p>
+          <form class="buy" action="/api/orders" method="post">
+            <input type="hidden" name="item" value="wool-jumper"><input type="hidden" name="key" value="">
+            <div class="field"><label for="size-wool">Size</label><select id="size-wool" name="size"><option>S</option><option selected>M</option><option>L</option><option>XL</option></select></div>
+            <button class="btn btn--secondary" type="submit">Buy for 9.80 USDC</button>
+          </form>
+        </article>
+        <article class="card card--row card--open span-6" id="item-twill-chinos">
+          <div class="panel"><img class="frame__img" src="assets/img/photo-f118271224-960.jpg" srcset="assets/img/photo-f118271224-500.jpg 500w, assets/img/photo-f118271224-960.jpg 960w" sizes="(max-width: 1023px) 100vw, 50vw" width="960" height="640" alt="A stack of folded chinos in navy, grey, khaki and pink on a wooden chair" loading="lazy" decoding="async" data-source="stand-in" data-subject="twill chinos"></div>
+          <h3>Twill chinos</h3>
+          <p class="card__line">Cotton twill trousers with a straight leg, in navy, grey, khaki and rose.</p>
+            <p class="price" data-assumed>7.20 USDC</p>
+          <form class="buy" action="/api/orders" method="post">
+            <input type="hidden" name="item" value="twill-chinos"><input type="hidden" name="key" value="">
+            <div class="field"><label for="size-chinos">Size</label><select id="size-chinos" name="size"><option>S</option><option selected>M</option><option>L</option><option>XL</option></select></div>
+            <button class="btn btn--secondary" type="submit">Buy for 7.20 USDC</button>
+          </form>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section statement" id="promise" data-moment="word-highlight" aria-label="When we pack">
+    <div class="wrap">
+      <p class="t-label">When we pack</p>
+      <p class="mo-wh__text">Tollmark packs an order only after PayOn has found your transfer on Solana, matched it to the cent and seen it <strong>final</strong>. A payment that does not match waits for a person.</p>
+    </div>
+  </section>
+
+  <section class="section ground-inverse" id="cloth" aria-labelledby="cloth-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="cloth-h">The chinos and jacket up close</h2>
+        <p>Diagonal cotton twill on the chinos, denim with steel snaps on the jacket cuffs.</p>
+      </div>
+      <div class="grid">
+        <div class="frame frame--photo span-6" style="--ratio: 66.7%"><img class="frame__img" src="assets/img/photo-f39095346-960.jpg" srcset="assets/img/photo-f39095346-500.jpg 500w, assets/img/photo-f39095346-960.jpg 960w" sizes="(max-width: 1023px) 100vw, 50vw" width="960" height="632" alt="Close-up of grey-green cotton twill with its diagonal weave" loading="lazy" decoding="async" data-source="stand-in" data-subject="twill cloth"></div>
+        <div class="frame frame--photo span-6" style="--ratio: 66.7%"><img class="frame__img" src="assets/img/photo-f27105697-960.jpg" srcset="assets/img/photo-f27105697-500.jpg 500w, assets/img/photo-f27105697-960.jpg 960w" sizes="(max-width: 1023px) 100vw, 50vw" width="960" height="636" alt="The cuff of a dark denim jacket with orange stitching and steel snap buttons" loading="lazy" decoding="async" data-source="stand-in" data-subject="denim cuff"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="questions" aria-labelledby="questions-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+      <div class="section-head span-5"><h2 id="questions-h">Questions about orders</h2><p>Paying, testing and what our server can see.</p></div>
+      <div class="faq span-6 start-7">
+        <div class="faq__item"><h3>Is Tollmark a real shop?</h3><p>No. It is a demo store for the PayOn checkout SDK: devnet USDC has no value, and nothing ships.</p></div>
+        <div class="faq__item"><h3>Which wallets can pay for an order?</h3><p>A Pollar account you sign in to with your email, or a Solana Pay wallet such as Phantom or Solflare.</p></div>
+        <div class="faq__item"><h3>How do I test an order with devnet USDC?</h3><p>From the Circle faucet on Solana Devnet, plus a little devnet SOL from the Solana faucet for the fee.</p></div>
+        <div class="faq__item phone-cut"><h3>What if an order is paid the wrong amount?</h3><p>PayOn marks the payment for review and we pack nothing. The store owner checks it again against the chain.</p></div>
+      </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="paying" aria-labelledby="paying-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="paying-h">Paying with PayOn</h2>
+      </div>
+      <div class="grid grid--top">
+        <div class="span-5 stack-4">
+          <ol class="steps">
+            <li><span>Pick a size and press Buy. Our server asks PayOn for a checkout at the catalogue price.</span></li>
+            <li><span>Pay on the PayOn page with your Pollar account, or scan the Solana Pay code in Phantom or Solflare.</span></li>
+            <li><span>Your order page turns to paid once the transfer is final, and the order goes to packing.</span></li>
+          </ol>
+        </div>
+        <div class="frame frame--photo span-6 start-7" style="--ratio: 85%"><img class="frame__img" src="assets/img/payon-checkout.png" width="960" height="1040" alt="The PayOn checkout for a Tollmark order, with Pay with Pollar and Pay with any Solana wallet" style="object-position: 50% 0%" loading="lazy" decoding="async" data-source="client" data-subject="PayOn checkout"></div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer closing footer--dark ground-inverse" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--photo">
+      <div class="section-head--split">
+        <div><h2 id="close-h">Order a shirt in USDC</h2><p class="t-lead">Four garments from <span data-assumed>7.20 USDC</span>, sizes S to XL.</p></div>
+        <a class="btn btn--primary" href="#range">Order from the range<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+      </div>
+      <div class="close__media"><img src="assets/img/photo-f22778238-960.jpg" srcset="assets/img/photo-f22778238-500.jpg 500w, assets/img/photo-f22778238-960.jpg 960w" sizes="(max-width: 639px) 170vw, 100vw" width="960" height="722" alt="The back of a blue, red and cream check flannel shirt laid on a white table" loading="lazy" decoding="async" data-source="stand-in" data-subject="flannel shirt"></div>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo" href="#top">Tollmark</a>
+          <p class="footer__lede">A demo workwear store that checks out through PayOn on Solana devnet.</p>
+        </div>
+        <div class="span-2 footer__col"><h3>Range</h3><ul><li><a href="#item-flannel-overshirt">Flannel overshirt</a></li><li><a href="#item-denim-jacket">Denim work jacket</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Knit</h3><ul><li><a href="#item-wool-jumper">Wool crew jumper</a></li><li><a href="#item-twill-chinos">Twill chinos</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Paying</h3><ul><li><a href="#paying">How it works</a></li><li><a href="#promise">When we pack</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Help</h3><ul><li><a href="#questions">Questions</a></li><li><a href="#cloth">The cloth</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 Tollmark</span>
+        <a class="credits" href="credits.html">Photographs via Wikimedia Commons</a>
+      </div>
+    </div>
+  </div>
+</footer>
+<!-- one order key per card, so a double click on Buy opens one checkout -->
+<script>for (const input of document.querySelectorAll('form.buy input[name="key"]')) input.value = crypto.randomUUID();</script>
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
+</body>
+</html>

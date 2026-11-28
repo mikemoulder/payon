@@ -1,0 +1,7 @@
+/* the order page: one screen, the order's words on the left line, the garment on the split line */
+.order { padding: calc(var(--nav) + var(--s-8)) 0 var(--s-9); min-height: 100svh; }
+.order__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-6); align-items: start; }
+.order h1 { font-size: var(--t-h2); }
+.order__head { font-family: var(--font-display); font-size: var(--t-h3); line-height: 1.2; }
+.order__photo { aspect-ratio: 1 / 1; }
+@media (max-width: 839px) { .order__grid { grid-template-columns: minmax(0, 1fr); } }
