@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { DevnetChip, SolanaMark, TokenIcon } from "@/components/brand";
 
 export const metadata: Metadata = { title: "Docs · PayOn", description: "Take PayOn checkouts from a store server or an AI agent." };
 // Examples carry this deployment's own origin.
@@ -29,7 +30,7 @@ export default function Docs() {
   return <>
     <header className="sitebar">
       <Link href="/" className="wordmark">PayOn</Link>
-      <span className="sitebar__end"><Link href="/dashboard" className="text-link">Dashboard</Link><span className="env-chip"><i aria-hidden="true" /> Solana devnet</span><ThemeToggle /></span>
+      <span className="sitebar__end"><Link href="/dashboard" className="text-link">Dashboard</Link><DevnetChip /><ThemeToggle /></span>
     </header>
     <div className="docs">
       <nav className="docs-toc" aria-label="On this page">
@@ -55,7 +56,7 @@ export default function Docs() {
         </section>
 
         <section id="sdk">
-          <h2>Checkout SDK</h2>
+          <h2 className="with-mark"><img className="brand-mark" src="/brand/typescript.svg" width={26} height={26} alt="" />Checkout SDK</h2>
           <p>The SDK is a small server-side client for the HTTP API. It refuses to run in a browser, so the store key never reaches a buyer. Create your store in the <Link className="text-link" href="/dashboard">dashboard</Link>; the store key is shown once.</p>
           <p className="hint">The package is <code>@devpack/checkout-sdk</code> in the PayOn workspace and is not on npm yet. Outside the workspace, call the HTTP API below directly.</p>
           <Code label="checkout.ts (store server)">{`
@@ -141,13 +142,14 @@ curl ${origin}/api/v1/payments/7de33c66-5861-4581-8669-385a4c7c4a86 \\
         </section>
 
         <section id="agents">
-          <h2>AI agents (MCP)</h2>
+          <h2 className="with-mark"><img className="brand-mark brand-ink" src="/brand/mcp.svg" width={24} height={26} alt="" />AI agents (MCP)</h2>
           <p>An agent that sells a service can charge for each job through PayOn&apos;s MCP server. The agent creates a checkout for a job and sends the buyer the link. The buyer pays, and the agent delivers only after PayOn reports a verified payment. The agent never holds a wallet key and never sets the price.</p>
           <ul className="doc-list">
             <li><b>Endpoint.</b> <code>{origin}/mcp</code>, Streamable HTTP. Each request is one JSON-RPC message with one JSON reply, and there are no sessions. Protocol versions 2025-11-25, 2025-06-18 and 2025-03-26.</li>
             <li><b>Credential.</b> The store key as <code>Authorization: Bearer store_…</code>. It can only create checkouts for the store&apos;s configured services and read the agent checkouts of that store. Replace the key to revoke it.</li>
             <li><b>Prices.</b> The operator lists each store&apos;s services and fixed USDC prices on the server (<code>AGENT_SERVICES</code>). The agent chooses a service by ID.</li>
           </ul>
+          <p className="with-mark hint"><img className="brand-mark" src="/brand/claude.svg" width={18} height={18} alt="" />Connect it from Claude Code, or any MCP client:</p>
           <Code label="Claude Code">{`
 claude mcp add --transport http payon ${origin}/mcp \\
   --header "Authorization: Bearer $PAYON_STORE_KEY"
@@ -212,9 +214,9 @@ return deliveries.getOrCreate(job.id, () => runService(job));
         </section>
 
         <section id="testing">
-          <h2>Testing on devnet</h2>
+          <h2 className="with-mark"><SolanaMark size={24} />Testing on devnet</h2>
           <ul className="doc-list">
-            <li>Get devnet USDC from <a className="text-link" href="https://faucet.circle.com" rel="noreferrer">faucet.circle.com</a> (choose Solana devnet) and SOL for fees from <a className="text-link" href="https://faucet.solana.com" rel="noreferrer">faucet.solana.com</a>.</li>
+            <li><span className="with-mark"><TokenIcon asset="USDC" size={16} />Get devnet USDC from</span> <a className="text-link" href="https://faucet.circle.com" rel="noreferrer">faucet.circle.com</a> (choose Solana devnet) and SOL for fees from <a className="text-link" href="https://faucet.solana.com" rel="noreferrer">faucet.solana.com</a>.</li>
             <li>Set the wallet to devnet before paying. The checkout asks for the devnet USDC mint <code>4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU</code>.</li>
             <li>Every paid checkout links to its transaction on Solana Explorer, so you can compare the receipt with the chain.</li>
           </ul>

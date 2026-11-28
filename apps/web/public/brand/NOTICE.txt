@@ -1,0 +1,4 @@
+Brand marks used to show how customers pay. Each logo is a trademark of its owner.
+- Solana, SOL, USDC, Phantom, Solflare and Backpack marks: web3icons (MIT licence), https://github.com/0xa3k5/web3icons
+- Pollar marks: Pollar's brand kit, https://www.pollar.xyz/brandkit/ (resized to 128 px)
+- Android, Claude, Model Context Protocol, TypeScript and Supabase marks: SVG Logos by Gil Barbara (CC0-1.0), via the taste-skill icon set (icons-credits.json)

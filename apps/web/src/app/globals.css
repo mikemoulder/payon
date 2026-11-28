@@ -356,3 +356,24 @@ pre.code .k { color: var(--code-k); } pre.code .s { color: var(--code-s); } pre.
   .auth__claim { display: none; }
   .auth__form { margin: 0 auto; }
 }
+
+/* ---------- brand marks (components/brand.tsx) ---------- */
+.brand-mark { display: inline-block; flex: none; vertical-align: -0.2em; }
+.brand-pollar { position: relative; }
+.brand-pollar img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.brand-pollar .on-dark, [data-theme="dark"] .brand-pollar .on-light { display: none; }
+[data-theme="dark"] .brand-pollar .on-dark { display: block; }
+.wallet-marks { display: inline-flex; flex: none; }
+.wallet-marks img { border-radius: 6px; box-shadow: 0 0 0 2px var(--bg); }
+.wallet-marks img + img { margin-left: -6px; }
+.env-chip .brand-mark { vertical-align: middle; }
+.method-option.has-mark { grid-template-columns: 40px minmax(0, 1fr); align-items: center; column-gap: 14px; }
+.method-option.has-mark .method-icon { grid-row: span 2; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--surface-2); }
+.checkout-total .total-unit { display: inline-flex; align-items: center; gap: 6px; }
+.with-mark { display: inline-flex; align-items: center; gap: 6px; }
+.powered { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+
+.brand-mark.brand-ink { }
+[data-theme="dark"] .brand-ink { filter: invert(1); }
+.button .brand-pollar { margin-right: 2px; }
+.wallet-pay .button .wallet-marks { margin-right: 4px; }

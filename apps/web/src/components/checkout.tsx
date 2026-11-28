@@ -7,6 +7,7 @@ import QRCode from "qrcode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { checkoutApi, SignIn, useSolanaWallet, useVerifiedSession, WalletProvider } from "./auth";
 
+import { PollarMark, SolanaMark, TokenIcon, WalletMarks } from "./brand";
 export function Checkout({ payment, token }: { payment: PaymentView; token: string }) {
   if (payment.status === "paid" || payment.status === "expired" || payment.status === "review") {
     return <CheckoutSummary payment={payment} />;
@@ -22,11 +23,11 @@ export function CheckoutSummary({ payment, children }: { payment: PaymentView; c
       <div><p className="overline">{payment.channel === "counter" ? "Counter sale" : "Online order"}</p><h1>{payment.merchantName}</h1></div>
     </div>
     <div className="checkout-total">
-      <span>Total</span><div><strong>{formatUsdc(payment.amount)}</strong> <span>USDC</span></div>
+      <span>Total</span><div><strong>{formatUsdc(payment.amount)}</strong> <span className="total-unit"><TokenIcon asset="USDC" size={22} />USDC</span></div>
     </div>
     <div className="status-row"><span>Payment</span><strong data-status={payment.status}>{status}</strong></div>
     {children}
-    {payment.signature && <a className="text-link" target="_blank" rel="noreferrer" href={`https://explorer.solana.com/tx/${payment.signature}?cluster=devnet`}>View Solana transaction ↗</a>}
+    {payment.signature && <a className="text-link" target="_blank" rel="noreferrer" href={`https://explorer.solana.com/tx/${payment.signature}?cluster=devnet`}><span className="with-mark"><SolanaMark size={14} />View Solana transaction ↗</span></a>}
   </section>;
 }
 
@@ -80,12 +81,14 @@ function LiveCheckout({ initial, token }: { initial: PaymentView; token: string 
     {payment.status !== "open" && payment.status !== "confirming" ? null :
       method === "detect" ? <p role="status">Checking this payment…</p> :
       method === "choose" ? <div className="method-list">
-        <button className="method-option" onClick={() => setMethod("pollar")}>
+        <button className="method-option has-mark" onClick={() => setMethod("pollar")}>
+          <span className="method-icon"><PollarMark size={26} /></span>
           <strong>Pay with Pollar</strong><span>Sign in with your email. No wallet app needed.</span>
         </button>
-        <button className="method-option" disabled={busy} onClick={() => void openWallet(false)}>
+        <button className="method-option has-mark" disabled={busy} onClick={() => void openWallet(false)}>
+          <span className="method-icon"><SolanaMark size={22} /></span>
           <strong>{busy ? "Preparing wallet payment…" : "Pay with any Solana wallet"}</strong>
-          <span>Phantom, Solflare, Backpack, or any wallet that supports Solana Pay.</span>
+          <span className="with-mark"><WalletMarks size={18} /> Phantom, Solflare, Backpack or any Solana Pay wallet.</span>
         </button>
       </div> :
       method === "wallet" && request ? <WalletPayment payment={payment} request={request} token={token} onUpdate={setPayment} /> :
@@ -140,7 +143,7 @@ function WalletPayment({ payment, request, token, onUpdate }: {
     <div className="qr-frame">
       {qr ? <img src={qr} width={240} height={240} alt="Solana Pay QR code for this checkout" /> : <span className="hint">Drawing QR code…</span>}
     </div>
-    <a className="button primary" href={request.url}>Open in wallet</a>
+    <a className="button primary" href={request.url}><WalletMarks size={20} /> Open in wallet</a>
     {notice && <p className="notice" role="status">{notice}</p>}
     <p className="hint" role="status">Waiting for a finalized transfer. This page updates on its own.</p>
   </div>;

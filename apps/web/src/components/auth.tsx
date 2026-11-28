@@ -7,6 +7,7 @@ import { PublicKey } from "@solana/web3.js";
 import { PollarProvider, usePollar } from "@pollar/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { PollarMark } from "./brand";
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const pollarKey = process.env.NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY;
@@ -276,6 +277,7 @@ export function SignIn() {
     {error && <p role="alert" id="signin-error" className="notice error">{error}</p>}
     <button className="button primary" disabled={sending}>{sending ? "Sending the code…" : "Email me a code"}</button>
     <p className="hint">New here? The same step creates your account and your Solana wallet.</p>
+    <p className="powered"><PollarMark size={16} /> Secured by Pollar Auth</p>
   </form>;
 }
 

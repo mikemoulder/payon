@@ -13,6 +13,7 @@ import { z } from "zod";
 import { checkoutApi, DemoSignIn, demoStore, SignIn, signOut, useSolanaWallet, useVerifiedSession, WalletProvider } from "./auth";
 import { ThemeToggle } from "./theme-toggle";
 
+import { DevnetChip, PollarMark, SolanaMark, TokenIcon } from "./brand";
 type View = "overview" | "payments" | "withdraw" | "sign" | "developers";
 type Channel = "counter" | "online" | "sign";
 type Row = {
@@ -88,7 +89,7 @@ function SignInPage() {
       </div>
     </aside>
     <section className="auth__panel">
-      <div className="gate-brand"><Link href="/" className="wordmark">PayOn</Link><span className="sitebar__end"><span className="env-chip"><i aria-hidden="true" /> Solana devnet</span><ThemeToggle /></span></div>
+      <div className="gate-brand"><Link href="/" className="wordmark">PayOn</Link><span className="sitebar__end"><DevnetChip /><ThemeToggle /></span></div>
       <div className="auth__form">
         <div style={{ display: "grid", gap: 8 }}><h1>Sign in to PayOn</h1><p className="hint">Your store, its payments and its sign, in one place.</p></div>
         <SignIn />
@@ -103,7 +104,7 @@ function SignInPage() {
 
 function Gate({ title, lead, children }: { title?: string; lead?: string; children: React.ReactNode }) {
   return <main className="gate"><section className="panel">
-    <div className="gate-brand"><Link href="/" className="wordmark">PayOn</Link><span className="sitebar__end"><span className="env-chip"><i aria-hidden="true" /> Solana devnet</span><ThemeToggle /></span></div>
+    <div className="gate-brand"><Link href="/" className="wordmark">PayOn</Link><span className="sitebar__end"><DevnetChip /><ThemeToggle /></span></div>
     {title && <div style={{ display: "grid", gap: 8 }}><h1>{title}</h1>{lead && <p className="hint">{lead}</p>}</div>}
     {children}
   </section></main>;
@@ -236,8 +237,8 @@ function Overview({ session, workspace, analytics, rows, review, refresh, openPa
       <button type="button" className="button primary" onClick={openWithdraw}>Withdraw</button>
     </Head>
     <section className="grid-kpi" aria-label="Key figures">
-      <Kpi label="Available USDC" value={workspace.usdcBalance === null ? "Unavailable" : formatUsdc(workspace.usdcBalance)} unit={workspace.usdcBalance === null ? "" : "USDC"} sub="In your settlement wallet" />
-      <Kpi label="SOL balance" value={workspace.solBalance === null ? "Unavailable" : formatSol(workspace.solBalance)} unit={workspace.solBalance === null ? "" : "SOL"} sub="Kept as SOL, not converted" />
+      <Kpi mark={<TokenIcon asset="USDC" size={18} />} label="Available USDC" value={workspace.usdcBalance === null ? "Unavailable" : formatUsdc(workspace.usdcBalance)} unit={workspace.usdcBalance === null ? "" : "USDC"} sub="In your settlement wallet" />
+      <Kpi mark={<TokenIcon asset="SOL" size={18} />} label="SOL balance" value={workspace.solBalance === null ? "Unavailable" : formatSol(workspace.solBalance)} unit={workspace.solBalance === null ? "" : "SOL"} sub="Kept as SOL, not converted" />
       <Kpi label="Received in 30 days" value={analytics ? formatUsdc(analytics.usdcReceived) : "…"} unit="USDC" sub={sales === null ? "Loading" : `${sales} ${sales === 1 ? "payment" : "payments"}${analytics && analytics.solReceived !== "0" ? ` · ${formatSol(analytics.solReceived)} SOL` : ""}`} />
       <Kpi label="Needs review" value={String(review)} sub={review ? "Wrong amount or a second payment" : "Nothing waiting for you"} warn={review > 0} />
     </section>
@@ -261,9 +262,9 @@ function Overview({ session, workspace, analytics, rows, review, refresh, openPa
   </>;
 }
 
-function Kpi({ label, value, unit, sub, warn }: { label: string; value: string; unit?: string; sub: string; warn?: boolean }) {
+function Kpi({ label, value, unit, sub, warn, mark }: { label: string; value: string; unit?: string; sub: string; warn?: boolean; mark?: React.ReactNode }) {
   return <article className={"card kpi" + (warn ? " kpi--warn" : "")}>
-    <span className="label">{warn && <svg className="status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 2.5 14 13H2z" /><path d="M8 6.5v3M8 11.2v.1" strokeLinecap="round" /></svg>}{label}</span>
+    <span className="label">{warn && <svg className="status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 2.5 14 13H2z" /><path d="M8 6.5v3M8 11.2v.1" strokeLinecap="round" /></svg>}{mark}{label}</span>
     <span className="value">{value}{unit && <small>{unit}</small>}</span>
     <span className="sub">{sub}</span>
   </article>;
@@ -381,8 +382,8 @@ function Ledger({ rows, session, refresh }: { rows: Row[]; session: Session; ref
       <td><span className="pill" data-status={row.status}>{statusName[row.status] ?? row.status}</span>
         {row.status === "review" && row.paymentId && <Recheck paymentId={row.paymentId} session={session} refresh={refresh} />}</td>
       <td className="hint" style={{ whiteSpace: "nowrap" }}>{row.at ? new Date(row.at).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Finalized"}</td>
-      <td className="amount">{formatAsset(row.asset, row.amount)} {row.asset}</td>
-      <td>{row.signature ? <a className="text-link" href={explorer(row.signature)} target="_blank" rel="noreferrer">{short(row.signature)} ↗</a> : <span className="hint">Not paid</span>}</td>
+      <td className="amount"><span className="with-mark"><TokenIcon asset={row.asset} size={16} />{formatAsset(row.asset, row.amount)} {row.asset}</span></td>
+      <td>{row.signature ? <a className="text-link" href={explorer(row.signature)} target="_blank" rel="noreferrer"><span className="with-mark"><SolanaMark size={13} />{short(row.signature)} ↗</span></a> : <span className="hint">Not paid</span>}</td>
     </tr>)}</tbody>
   </table></div>;
 }
@@ -432,7 +433,7 @@ function StoreSign({ workspace }: { workspace: Workspace }) {
       <section className="card" aria-labelledby="sign-h">
         <h2 id="sign-h">What customers scan</h2>
         <div className="sign-preview">
-          <p>Pay with USDC or SOL</p>
+          <p className="with-mark"><TokenIcon asset="USDC" size={16} /><TokenIcon asset="SOL" size={16} />Pay with USDC or SOL</p>
           <h3>{merchant.name}</h3>
           {qr ? <img src={qr} alt={`QR code holding ${merchant.name}'s wallet address`} /> : <div style={{ width: 220, height: 220 }} />}
           <p className="mono">{short(merchant.recipient)}</p>
@@ -559,7 +560,7 @@ function Withdrawals({ settlement }: { settlement: string }) {
             <td className="hint" style={{ whiteSpace: "nowrap" }}>{new Date(order.createdAt).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</td>
             <td className="amount">{sent}</td>
             <td className="amount">{payout ? `${payout.estimated ? "≈ " : ""}${payout.amount} ${payout.unit}` : "—"}</td>
-            <td>{tx ? <a className="text-link" href={explorer(tx)} target="_blank" rel="noreferrer">{short(tx)} ↗</a> : <span className="hint">Not sent</span>}</td>
+            <td>{tx ? <a className="text-link" href={explorer(tx)} target="_blank" rel="noreferrer"><span className="with-mark"><SolanaMark size={13} />{short(tx)} ↗</span></a> : <span className="hint">Not sent</span>}</td>
           </tr>;
         })}</tbody>
       </table></div>}
@@ -621,7 +622,7 @@ function Withdraw({ workspace, refresh }: { workspace: Workspace; refresh: () =>
     <h2 id="withdraw-h">New withdrawal</h2>
     <p className="hint">Available: {usdc} and {sol} in your settlement wallet <code>{short(settlement)}</code>.</p>
     <div className="filters" role="group" aria-label="Withdraw to">
-      <button type="button" aria-pressed={mode === "bank"} onClick={() => setMode("bank")}>To bank</button>
+      <button type="button" aria-pressed={mode === "bank"} onClick={() => setMode("bank")}><span className="with-mark"><PollarMark size={14} />To bank</span></button>
       <button type="button" aria-pressed={mode === "address"} onClick={() => setMode("address")}>To address</button>
     </div>
     {workspace.demo && !ownWallet ? <DemoWalletConnect settlement={settlement} />
@@ -714,7 +715,7 @@ function PollarFeatures() {
   }
 
   return <section className="card" aria-labelledby="pollar-h">
-    <h2 id="pollar-h">Pollar features</h2>
+    <h2 id="pollar-h" className="with-mark"><PollarMark size={22} />Pollar features</h2>
     <p className="hint">Asks Pollar what this app can offer, using your Pollar sign-in. Read-only: nothing is quoted, started or signed.</p>
     <div className="copy-row">
       <label className="probe-country">Country <input value={country} maxLength={2} aria-label="Country code for identity checks"
@@ -775,7 +776,7 @@ function Developers({ session, demo }: { session: Session; demo: boolean }) {
     <Head title="Developers" lead="Take payments in an online store with the checkout SDK. Your server holds the store key; the browser only sees the hosted checkout link." />
     <div className="grid-2">
       <section className="card" aria-labelledby="sdk-h">
-        <h2 id="sdk-h">Checkout SDK</h2>
+        <h2 id="sdk-h" className="with-mark"><img className="brand-mark" src="/brand/typescript.svg" width={22} height={22} alt="" />Checkout SDK</h2>
         <pre className="code"><code>
 <span className="k">import</span> {"{ MerchantCheckout }"} <span className="k">from</span> <span className="s">&quot;@devpack/checkout-sdk&quot;</span>;{"\n\n"}
 <span className="k">const</span> payon = <span className="k">new</span> MerchantCheckout(origin, process.env.STORE_KEY);{"\n"}
@@ -797,7 +798,7 @@ function Developers({ session, demo }: { session: Session; demo: boolean }) {
         <h2 id="keys-h">Store key</h2>
         <p className="hint">The key was shown once when the store was created. Keep it on your server only; it can create checkouts for this store.</p>
         {demo ? <p className="hint">The demo store's key runs the Tollmark demo shop, so it cannot be replaced here.</p> : <StoreKey session={session} />}
-        <h2 style={{ marginTop: 8 }}>AI agents</h2>
+        <h2 style={{ marginTop: 8 }} className="with-mark"><img className="brand-mark brand-ink" src="/brand/mcp.svg" width={20} height={22} alt="" />AI agents</h2>
         <p className="hint">Agents that sell a service connect to the MCP server at <code>/mcp</code> with this key. They create a checkout for each job and deliver once PayOn reports it paid. Prices come from the services set for your store.</p>
         <a className="text-link" href="/docs">Read the docs</a>
       </section>

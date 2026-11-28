@@ -50,6 +50,10 @@
   .buy .field { margin: 0; min-width: 96px; }
   .buy select { height: 44px; }
   .price { font-family: var(--font-display); font-size: var(--t-card); }
+  /* the USDC mark after each price: decorative, so a background, not a picture */
+  .price span::after { content: ""; display: inline-block; width: 20px; height: 20px; margin-left: var(--s-2); vertical-align: -3px; background: url("assets/brand/token-usdc.svg") center / contain no-repeat; }
+  .marks { display: inline-flex; gap: var(--s-2); vertical-align: middle; margin-left: var(--s-1); }
+  .marks img { border-radius: 6px; }
   @media (min-width: 1024px) and (max-width: 1279px) { #range .panel { --p-h: 190px; } }
   /* on a tablet the four product cards stay two across, so the range fills its two screens */
   @media (min-width: 640px) and (max-width: 1023px) { #range .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } #range .grid > .card { grid-column: auto; } #range .panel { --p-h: 380px; } }
@@ -135,7 +139,7 @@
             <div class="panel"><img class="frame__img" src="assets/img/photo-f82148241-960.jpg" srcset="assets/img/photo-f82148241-500.jpg 500w, assets/img/photo-f82148241-960.jpg 960w" sizes="(max-width: 1023px) 100vw, 50vw" width="960" height="960" alt="A teal and navy check flannel shirt on a dress form against a shingled wall" style="object-position: 50% 30%" loading="lazy" decoding="async" data-source="stand-in" data-subject="flannel overshirt"></div>
             <h3>Flannel overshirt</h3>
             <p class="card__line">Brushed cotton check with two chest pockets, cut to wear over a T-shirt.</p>
-            <p class="price" data-assumed>8.40 USDC</p>
+            <p class="price"><span data-assumed>8.40 USDC</span></p>
             <form class="buy" action="/api/orders" method="post">
               <input type="hidden" name="item" value="flannel-overshirt"><input type="hidden" name="key" value="">
               <div class="field"><label for="size-flannel">Size</label><select id="size-flannel" name="size"><option>S</option><option selected>M</option><option>L</option><option>XL</option></select></div>
@@ -146,7 +150,7 @@
             <div class="panel"><img class="frame__img" src="assets/img/photo-f194512665-960.jpg" srcset="assets/img/photo-f194512665-500.jpg 500w, assets/img/photo-f194512665-960.jpg 960w" sizes="(max-width: 1023px) 100vw, 50vw" width="960" height="640" alt="The front of a blue denim jacket with metal buttons and a chest pocket" loading="lazy" decoding="async" data-source="stand-in" data-subject="denim jacket"></div>
             <h3>Denim work jacket</h3>
             <p class="card__line">Mid-blue denim with metal buttons, chest pockets and buttoned cuffs.</p>
-            <p class="price" data-assumed>12.60 USDC</p>
+            <p class="price"><span data-assumed>12.60 USDC</span></p>
             <form class="buy" action="/api/orders" method="post">
               <input type="hidden" name="item" value="denim-jacket"><input type="hidden" name="key" value="">
               <div class="field"><label for="size-denim">Size</label><select id="size-denim" name="size"><option>S</option><option selected>M</option><option>L</option><option>XL</option></select></div>
@@ -160,7 +164,7 @@
           <div class="panel"><img class="frame__img" src="assets/img/photo-f49108519.jpg" srcset="assets/img/photo-f49108519-500.jpg 500w, assets/img/photo-f49108519-960.jpg 960w, assets/img/photo-f49108519.jpg 1280w" sizes="(max-width: 639px) 160vw, (max-width: 1023px) 80vw, 75vw" width="1280" height="610" alt="A grey wool crew-neck jumper laid flat with its sleeves out" loading="lazy" decoding="async" data-source="stand-in" data-subject="wool jumper"></div>
           <h3>Wool crew jumper</h3>
           <p class="card__line">Grey wool knit with ribbed cuffs and hem, warm enough for a cold workshop.</p>
-            <p class="price" data-assumed>9.80 USDC</p>
+            <p class="price"><span data-assumed>9.80 USDC</span></p>
           <form class="buy" action="/api/orders" method="post">
             <input type="hidden" name="item" value="wool-jumper"><input type="hidden" name="key" value="">
             <div class="field"><label for="size-wool">Size</label><select id="size-wool" name="size"><option>S</option><option selected>M</option><option>L</option><option>XL</option></select></div>
@@ -171,7 +175,7 @@
           <div class="panel"><img class="frame__img" src="assets/img/photo-f118271224-960.jpg" srcset="assets/img/photo-f118271224-500.jpg 500w, assets/img/photo-f118271224-960.jpg 960w" sizes="(max-width: 1023px) 100vw, 50vw" width="960" height="640" alt="A stack of folded chinos in navy, grey, khaki and pink on a wooden chair" loading="lazy" decoding="async" data-source="stand-in" data-subject="twill chinos"></div>
           <h3>Twill chinos</h3>
           <p class="card__line">Cotton twill trousers with a straight leg, in navy, grey, khaki and rose.</p>
-            <p class="price" data-assumed>7.20 USDC</p>
+            <p class="price"><span data-assumed>7.20 USDC</span></p>
           <form class="buy" action="/api/orders" method="post">
             <input type="hidden" name="item" value="twill-chinos"><input type="hidden" name="key" value="">
             <div class="field"><label for="size-chinos">Size</label><select id="size-chinos" name="size"><option>S</option><option selected>M</option><option>L</option><option>XL</option></select></div>
@@ -225,7 +229,7 @@
         <div class="span-5 stack-4">
           <ol class="steps">
             <li><span>Pick a size and press Buy. Our server asks PayOn for a checkout at the catalogue price.</span></li>
-            <li><span>Pay on the PayOn page with your Pollar account, or scan the Solana Pay code in Phantom or Solflare.</span></li>
+            <li><span>Pay on the PayOn page with your Pollar account, or scan the Solana Pay code in Phantom or Solflare. <span class="marks"><img src="assets/brand/pollar-light.png" width="22" height="22" alt="Pollar"><img src="assets/brand/wallet-phantom.svg" width="22" height="22" alt="Phantom"><img src="assets/brand/wallet-solflare.svg" width="22" height="22" alt="Solflare"></span></span></li>
             <li><span>Your order page turns to paid once the transfer is final, and the order goes to packing.</span></li>
           </ol>
         </div>
@@ -258,6 +262,7 @@
       </div>
       <div class="footer__legal">
         <span>&copy; 2026 Tollmark</span>
+        <span>Product names and logos are trademarks of their owners.</span>
         <a class="credits" href="credits.html">Photographs via Wikimedia Commons</a>
       </div>
     </div>

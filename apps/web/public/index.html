@@ -202,7 +202,7 @@ html[data-theme="light"] .close--word .close__word { background-image: linear-gr
   <section class="hero hero--centred" data-enter aria-labelledby="hero-h">
     <div class="wrap"><div class="hero-text">
       <div class="hero__c">
-        <a class="pill" href="#questions"><span>Live on Solana devnet</span><span class="muted">Checkouts up to 1,000 USDC</span></a>
+        <a class="pill" href="#questions"><img src="/brand/network-solana.svg" width="16" height="16" alt="" style="vertical-align:-3px"><span>Live on Solana devnet</span><span class="muted">Checkouts up to 1,000 USDC</span></a>
         <h1 id="hero-h">Solana payments for merchants</h1>
         <p class="hero__lead">A QR sign for the counter, checkout links for your store, and one ledger that marks a sale paid once its transfer is final.</p>
         <div class="btn-row"><a class="btn btn--primary" href="/dashboard">Create a store</a><a class="btn btn--secondary" href="#developers">See the checkout SDK</a></div>
@@ -301,7 +301,7 @@ html[data-theme="light"] .close--word .close__word { background-image: linear-gr
             <h3>Charges an exact amount per order</h3>
             <p>Each checkout carries its own reference, so the transfer that pays it is found on chain without a sign-in.</p>
             <div class="panel panel--flush" data-fx="grain-gradient" data-fx-seed="23" data-fx-palette='{"bg":"#dcdad6","surface":"#efeeeb","ink":"#151412","accent":"#9a968f"}' data-fx-params='{"drift":0,"speed":0,"grainMotion":0}'>
-              <div class="dg" data-diagram data-dg-still><script type="application/json">{"layout": "fanin", "alt": "Phantom, Solflare, Backpack and a Pollar email wallet can each pay the one checkout for order shop-1042.", "sources": [{"label": "Phantom", "icon": "ui:smartphone", "sub": "QR"}, {"label": "Solflare", "icon": "ui:smartphone", "sub": "Link"}, {"label": "Backpack", "icon": "ui:smartphone", "sub": "QR"}, {"label": "Pollar", "icon": "ui:mail-check", "sub": "Email"}], "target": {"label": "shop-1042", "icon": "ui:receipt", "meta": "12.00 USDC"}, "then": {"label": "Paid", "icon": "ui:check", "meta": "final"}}</script></div>
+              <div class="dg" data-diagram data-dg-still><script type="application/json">{"layout": "fanin", "alt": "Phantom, Solflare, Backpack and a Pollar email wallet can each pay the one checkout for order shop-1042.", "sources": [{"label": "Phantom", "icon": "/brand/wallet-phantom.svg", "sub": "QR"}, {"label": "Solflare", "icon": "/brand/wallet-solflare.svg", "sub": "Link"}, {"label": "Backpack", "icon": "/brand/wallet-backpack.svg", "sub": "QR"}, {"label": "Pollar", "icon": "/brand/pollar-light.png", "sub": "Email"}], "target": {"label": "shop-1042", "icon": "/brand/token-usdc.svg", "meta": "12.00 USDC"}, "then": {"label": "Paid", "icon": "ui:check", "meta": "final"}}</script></div>
             </div>
           </article>
         </div>
@@ -437,7 +437,7 @@ html[data-theme="light"] .close--word .close__word { background-image: linear-gr
         <div class="faq span-7 start-6">
           <div class="faq__item"><h3>Which network does PayOn use?</h3><p>Solana devnet, with test USDC and SOL. Mainnet is not open yet.</p></div>
           <div class="faq__item"><h3>Which wallets can pay?</h3><p>Any wallet that reads a Solana Pay link or a plain address, such as Phantom, Solflare or Backpack, and email wallets created by Pollar.</p></div>
-          <div class="faq__item"><h3>Can I withdraw to a bank account?</h3><p>Through Pollar, where a payout route serves your country. Withdrawals are not in the app yet, and PayOn shows a payout as complete only when the provider reports it.</p></div>
+          <div class="faq__item"><h3>Can I withdraw to a bank account?</h3><p>Yes, through Pollar. The dashboard&#39;s Withdraw section sells USDC to your bank where a route serves your country (on devnet: the US, Colombia, Peru and Argentina), and shows it paid out only when Pollar reports it.</p></div>
           <div class="faq__item"><h3>What if a customer pays the wrong amount?</h3><p>The sale goes to review with its transaction link. Nothing marks it paid until you look.</p></div>
           <div class="faq__item"><h3>How long does a checkout stay open?</h3><p>15 minutes. A transfer that lands later goes to review.</p></div>
         </div>
