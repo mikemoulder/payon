@@ -8,7 +8,8 @@
     "@devpack/contracts": "0.1.0"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:npm": "node scripts/build-npm.mjs"
   },
   "devDependencies": {
     "typescript": "5.9.3"
