@@ -6,10 +6,15 @@ const tokenProgram = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
 const associatedTokenProgram = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 const mint = new PublicKey(devnetUsdcMint);
 const checkedAmount = z.object({ amount: z.string(), decimals: z.literal(6) });
+// The RPC's jsonParsed output names the owner account "multisigAuthority" whenever the
+// instruction carries extra accounts, which is how wallets attach a Solana Pay reference.
+// It is the same account in both shapes; callers still require it to sign the transaction,
+// which a real multisig account cannot do, so a multisig transfer is never attributed.
 const transferInfo = z.object({
-  authority: z.string(), source: z.string(), destination: z.string(),
+  authority: z.string().optional(), multisigAuthority: z.string().optional(), source: z.string(), destination: z.string(),
   amount: z.string().optional(), tokenAmount: checkedAmount.optional(), mint: z.string().optional(),
-});
+}).transform(({ multisigAuthority, ...info }) => ({ ...info, authority: info.authority ?? multisigAuthority }))
+  .refine((info): info is typeof info & { authority: string } => typeof info.authority === "string");
 
 export function usdcAccount(owner: string) {
   return PublicKey.findProgramAddressSync(

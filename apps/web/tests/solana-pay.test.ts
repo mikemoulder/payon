@@ -22,7 +22,9 @@ function walletTransfer() {
     uiTokenAmount: { amount, decimals: 6, uiAmount: null, uiAmountString: amount },
   });
   // Shape of a Phantom or Solflare Solana Pay transfer: the payer signs and pays fees,
-  // and the reference rides as a read-only key on the transfer instruction.
+  // and the reference rides as a read-only key on the transfer instruction. Because of that
+  // extra key the RPC parses the owner as "multisigAuthority", with the reference in "signers"
+  // (observed on devnet, 2026-11-28, transaction TWQtSWDj...).
   return {
     slot: 101, blockTime: 120_000,
     meta: {
@@ -40,7 +42,7 @@ function walletTransfer() {
           program: "spl-token", programId: tokenProgram,
           parsed: {
             type: "transferChecked",
-            info: { authority: payer, mint: devnetUsdcMint, source, destination, tokenAmount: { amount: "1500000", decimals: 6 } } as Record<string, unknown>,
+            info: { multisigAuthority: payer, signers: [reference], mint: devnetUsdcMint, source, destination, tokenAmount: { amount: "1500000", decimals: 6 } } as Record<string, unknown>,
           },
         }],
       },
@@ -73,6 +75,12 @@ test("attributes an exact any-wallet transfer and reports the on-chain payer", (
   firstCredit.meta.preTokenBalances.pop();
   firstCredit.meta.postTokenBalances[1].uiTokenAmount.amount = "1500000";
   assert.equal(assess(firstCredit), "match", "a receiving account created in the same transaction still matches");
+  const plain = walletTransfer();
+  const info = plain.transaction.message.instructions[0].parsed.info;
+  info.authority = info.multisigAuthority;
+  delete info.multisigAuthority;
+  delete info.signers;
+  assert.equal(assess(plain), "match", "a reference outside the transfer instruction parses as a plain authority");
 });
 
 test("ignores failed or unreferenced transactions", () => {
@@ -85,13 +93,15 @@ test("ignores failed or unreferenced transactions", () => {
 });
 
 test("sends wrong amount, early slot, unsigned authority, duplicate credit or wrong delta to review", () => {
-  const variants = Array.from({ length: 6 }, walletTransfer);
+  const variants = Array.from({ length: 7 }, walletTransfer);
   variants[0].transaction.message.instructions[0].parsed.info.tokenAmount = { amount: "1400000", decimals: 6 };
   variants[1].slot = 100;
   variants[2].transaction.message.accountKeys[0].signer = false;
   variants[3].transaction.message.instructions.push(variants[3].transaction.message.instructions[0]);
   variants[4].meta.postTokenBalances[1].uiTokenAmount.amount = "1999999";
   variants[5].transaction.message.instructions[0].parsed.info.mint = Keypair.generate().publicKey.toBase58();
+  // A real multisig owner: the named authority is not a transaction signer.
+  variants[6].transaction.message.instructions[0].parsed.info.multisigAuthority = Keypair.generate().publicKey.toBase58();
   for (const variant of variants) assert.equal(assess(variant), "mismatch");
   assert.equal(assess(walletTransfer(), { ...expected, recipient: payer }), "mismatch", "no credit to the merchant account");
 });
