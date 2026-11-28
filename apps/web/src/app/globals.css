@@ -285,7 +285,9 @@ pre.code .k { color: var(--code-k); } pre.code .s { color: var(--code-s); } pre.
   .dash { grid-template-columns: minmax(0, 1fr); }
   .dash-side { display: none; }
   .dash-mobilebar { display: flex; gap: 6px; overflow-x: auto; position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); padding: 10px 16px; }
-  .dash-mobilebar button { appearance: none; font: 500 14px var(--font-text); color: var(--ink-2); background: none; border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; white-space: nowrap; }
+  .dash-mobilebar button { appearance: none; font: 500 14px var(--font-text); color: var(--ink-2); background: none; border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; flex: none; }
+  .dash-mobilebar button svg { width: 16px; height: 16px; flex: none; }
+  .dash-mobilebar .count { font-size: 12px; background: rgb(240 176 79 / .16); color: var(--warn); border-radius: 99px; padding: 0 7px; }
   .dash-mobilebar button[aria-current="page"] { border-color: var(--accent); color: var(--ink); }
   .dash-main { padding-top: 20px; }
 }
