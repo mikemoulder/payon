@@ -22,3 +22,6 @@ hack_tracks.md
 .claude
 **/.taste-skill
 **/*.tsbuildinfo
+
+# npm credentials
+**/.npmrc
