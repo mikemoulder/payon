@@ -52,7 +52,7 @@
 <link rel="modulepreload" href="assets/moments/lib.js">
 <link rel="modulepreload" href="assets/moments/liquid-type/moment.js">
 <style>
-/* the client's look (asked for over the kit's defaults): two themes, glass buttons, round corners */
+/* the client's look: two themes, flat solid buttons, round corners (glass effects removed on request, 2026-11-28) */
 html[data-theme="light"] {
   --p-bg: #fafafa; --p-surface: #ffffff; --p-ink: #0a0a0a; --p-muted: #5c5c5c;
   --p-accent: #0a0a0a; --p-accent-ink: #ffffff; --p-action: #0a0a0a; --p-action-ink: #ffffff;
@@ -61,29 +61,24 @@ html[data-theme="light"] {
   color-scheme: light;
 }
 .theme-toggle { width: 44px; height: 44px; border-radius: 999px; display: inline-grid; place-items: center; cursor: pointer; color: var(--ink);
-  background: rgb(255 255 255 / .07); border: 1px solid rgb(255 255 255 / .16); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+  background: #1a1a1a; border: 1px solid #2e2e2e; }
 .theme-toggle svg { width: 18px; height: 18px; }
 .theme-toggle .sun, html[data-theme="light"] .theme-toggle .moon { display: none; }
 html[data-theme="light"] .theme-toggle .sun { display: block; }
 html[data-theme="light"] .theme-toggle, html[data-theme="light"] .btn.btn--secondary, html[data-theme="light"] .pill, html[data-theme="light"] .nav__toggle {
-  background: rgb(0 0 0 / .04); border-color: rgb(0 0 0 / .12); box-shadow: inset 0 1px 0 rgb(255 255 255 / .8); }
-.btn.btn--primary { background: linear-gradient(180deg, #ffffff, #d9d9d9); color: #050505;
-  box-shadow: 0 10px 30px -12px rgb(255 255 255 / .35), inset 0 1px 0 rgb(255 255 255 / .9); }
-html[data-theme="light"] .btn.btn--primary { background: linear-gradient(180deg, #2b2b2b, #050505); color: #ffffff;
-  box-shadow: 0 10px 28px -12px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .18); }
-.btn.btn--secondary, .pill, .nav__toggle { background: rgb(255 255 255 / .07); color: var(--ink); border: 1px solid rgb(255 255 255 / .16);
-  -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%); box-shadow: inset 0 1px 0 rgb(255 255 255 / .14); }
-@media (hover: hover) { .btn.btn--secondary:hover { background: rgb(255 255 255 / .12); border-color: rgb(255 255 255 / .26); } }
-.hero--centred { background:
-  radial-gradient(55% 46% at 50% 0%, rgb(255 255 255 / .1), transparent 72%),
-  radial-gradient(30% 32% at 86% 26%, rgb(255 255 255 / .04), transparent 72%); }
-html[data-theme="light"] .hero--centred { background: radial-gradient(55% 46% at 50% 0%, rgb(0 0 0 / .05), transparent 72%); }
+  background: #f2f2f2; border-color: #dedede; }
+.btn.btn--primary { background: #f5f5f5; color: #050505; box-shadow: none; }
+html[data-theme="light"] .btn.btn--primary { background: #0a0a0a; color: #ffffff; }
+.btn.btn--secondary, .pill, .nav__toggle { background: #1a1a1a; color: var(--ink); border: 1px solid #2e2e2e; box-shadow: none; }
+@media (hover: hover) { .btn.btn--secondary:hover { background: #242424; border-color: #3a3a3a; } }
+@media (hover: hover) { html[data-theme="light"] .btn.btn--secondary:hover { background: #e9e9e9; border-color: #cfcfcf; } }
+.hero--centred { background: none; }
 .hero--centred .hero__window { box-shadow: 0 40px 120px -48px rgb(0 0 0 / .6); background: linear-gradient(160deg, #cfcfcf, #ececec 55%, #d8d6d2); }
 .hero__window .ui { --u-bg: #ffffff; --u-surface: #ffffff; --u-ink: #0a0a0a; --u-muted: #5c5c5c; --u-line: rgb(0 0 0 / .09); --u-border: rgb(255 255 255 / .6); background-color: #ffffff; color: #0d1530; }
 .hero__window .ui-win__side { background: #f5f5f5; }
 html[data-theme="light"] .close--word .close__word { background-image: linear-gradient(100deg, #0a0a0a 0%, #3a3a3a 55%, #8a8a8a 100%); }
 .close--word .close__word { background: linear-gradient(100deg, #ffffff 0%, #d4d4d4 50%, #7a7a7a 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.card { box-shadow: inset 0 1px 0 rgb(255 255 255 / .05); }
+.card { box-shadow: none; }
 
 /* page CSS: only what sits inside a visual, and one --p-h per card group */
 
