@@ -47,6 +47,16 @@ function settlementWallet() {
   return pair.publicKey.toBase58();
 }
 
+/** The demo wallet's key goes into PayOn's own server env (never committed), which signs its Pollar withdrawals. */
+function saveWalletSecret() {
+  const file = join(root, "apps", "web", ".env.local");
+  const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+  if (/^DEMO_SETTLEMENT_SECRET=/m.test(text)) return;
+  const secretFile = join(homedir(), ".config", "payon", "tollmark-settlement.json");
+  writeFileSync(file, text.replace(/\n?$/, "\n") + "DEMO_SETTLEMENT_SECRET=" + readFileSync(secretFile, "utf8").trim() + "\n", { mode: 0o600 });
+  console.log("Demo wallet key written to " + file);
+}
+
 function saveShopKey(storeKey) {
   const file = join(root, "apps", "shop", ".env.local");
   const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n").filter((line) => line && !line.startsWith("PAYON_STORE_KEY=")) : [];
@@ -56,6 +66,8 @@ function saveShopKey(storeKey) {
 }
 
 const user = await demoUser();
+settlementWallet();
+saveWalletSecret();
 const { data: existing, error } = await db.from("merchants").select("id, slug, recipient").eq("owner_id", user.id).maybeSingle();
 if (error) throw error;
 const storeKey = "store_" + randomBytes(32).toString("base64url");

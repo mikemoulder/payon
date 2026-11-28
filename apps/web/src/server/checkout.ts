@@ -80,6 +80,13 @@ const isDemo = (user: { email: string }) => {
   return Boolean(demo && user.email === demo);
 };
 
+/** The shared demo store's signed-in session, for the demo wallet's signer only. */
+export async function requireDemoUser(request: Request) {
+  const user = await requireUser(request);
+  if (!isDemo(user)) throw new CheckoutError(403, "Only the demo store can use the demo wallet.");
+  return user;
+}
+
 async function requireUser(request: Request) {
   const bearer = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
   if (!bearer) throw new CheckoutError(401, "Sign in to continue.");

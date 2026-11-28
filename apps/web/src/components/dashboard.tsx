@@ -210,7 +210,7 @@ function App({ session, workspace, analytics, error, refresh }: {
       </div>
     </aside>
     <main className="dash-main">
-      {workspace.demo && <p className="notice demo-note">You are in Tollmark, the shared demo store: anyone can open it, so withdrawals, the store key and wallet changes are turned off.</p>}
+      {workspace.demo && <p className="notice demo-note">You are in Tollmark, the shared demo store: anyone can open it, so withdrawals are capped at 5 USDC and the store key and wallet links are locked.</p>}
       <nav className="dash-mobilebar" aria-label="Dashboard">{nav}</nav>
       {error && <p role="alert" className="notice error">{error} The figures below are from the last successful refresh.</p>}
       {view === "overview" && <Overview session={session} workspace={workspace} analytics={analytics} rows={rows} review={review} refresh={refresh} openPayments={() => setView("payments")} openWithdraw={() => setView("withdraw")} />}
@@ -542,7 +542,7 @@ function Withdrawals({ settlement }: { settlement: string }) {
     {!ownWallet ? <p className="hint">Sign in with the store's Pollar account to see its withdrawals.</p>
       : error ? <p role="alert" className="notice error">{error}</p>
       : orders === null ? <p className="hint">Loading withdrawals from Pollar…</p>
-      : orders.length === 0 ? <p className="empty">No bank withdrawals yet. Use Withdraw on the overview to send USDC to your bank.</p>
+      : orders.length === 0 ? <p className="empty">No bank withdrawals yet. Start one under New withdrawal above.</p>
       : <div className="table-wrap"><table className="ledger">
         <thead><tr><th>Withdrawal</th><th>Status</th><th>When</th><th className="amount">Sent</th><th className="amount">Payout</th><th><span className="label">Transaction</span></th></tr></thead>
         <tbody>{orders.map((order) => {
@@ -624,7 +624,7 @@ function Withdraw({ workspace, refresh }: { workspace: Workspace; refresh: () =>
       <button type="button" aria-pressed={mode === "bank"} onClick={() => setMode("bank")}>To bank</button>
       <button type="button" aria-pressed={mode === "address"} onClick={() => setMode("address")}>To address</button>
     </div>
-    {workspace.demo ? <p className="notice">The demo store has no Pollar account, so nothing can be withdrawn from it. Sign in with your own store to withdraw.</p>
+    {workspace.demo && !ownWallet ? <DemoWalletConnect settlement={settlement} />
     : !ownWallet ? <p role="alert" className="notice error">
       {address ? `You are signed in to Pollar with ${short(address)}, which is not this store's settlement wallet. ` : "Your Pollar wallet is not ready. "}
       Sign in with the store's Pollar account to withdraw.
@@ -640,7 +640,7 @@ function Withdraw({ workspace, refresh }: { workspace: Workspace; refresh: () =>
       <div><button type="button" className="button primary" disabled={!usable.length} onClick={() => pollar.openRampModal()}>Continue to bank withdrawal</button></div>
       <p className="hint">The withdrawal is complete only when Pollar reports the payout, not when the USDC leaves your wallet.</p>
     </div> : <div className="form-stack">
-      <p className="hint">Send USDC or SOL to another Solana address, such as your own wallet or an exchange deposit address. Check the address: transfers on Solana cannot be reversed.</p>
+      <p className="hint">{workspace.demo ? "Send USDC from the demo store to any Solana address, up to 5 USDC at a time." : "Send USDC or SOL to another Solana address, such as your own wallet or an exchange deposit address."} Check the address: transfers on Solana cannot be reversed.</p>
       <div><button type="button" className="button primary" onClick={() => pollar.openSendModal()}>Continue to send</button></div>
     </div>}
   </section>;
@@ -648,6 +648,19 @@ function Withdraw({ workspace, refresh }: { workspace: Workspace; refresh: () =>
 
 function countryName(code: string) {
   try { return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code; } catch { return code; }
+}
+
+/**
+ * The demo store's wallet signs in to Pollar as an external Solana wallet, its key held by PayOn's
+ * server, so a visitor can run Pollar's real withdrawal flows with it (up to the demo's limit).
+ */
+function DemoWalletConnect({ settlement }: { settlement: string }) {
+  const { pollar } = useSolanaWallet();
+  const [busy, setBusy] = useState(false);
+  return <div className="form-stack">
+    <p className="hint">The demo store's wallet <code>{short(settlement)}</code> withdraws through Pollar like any store. Connect it once; PayOn's server signs for it, up to 5 USDC a withdrawal.</p>
+    <div><button type="button" className="button primary" disabled={busy} onClick={() => { setBusy(true); pollar.login({ provider: "payon-demo" }); }}>{busy ? "Connecting…" : "Connect the demo wallet to Pollar"}</button></div>
+  </div>;
 }
 
 function railName(rail: string) {

@@ -2,7 +2,8 @@
 
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@supabase/supabase-js";
-import { createLocalStorageAdapter, PollarClient, type AuthState } from "@pollar/core";
+import { createLocalStorageAdapter, PollarClient, type AuthState, type SolanaSignInInput, type WalletAdapter } from "@pollar/core";
+import { PublicKey } from "@solana/web3.js";
 import { PollarProvider, usePollar } from "@pollar/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -47,11 +48,73 @@ function usePollarToken(client: PollarClient | null) {
  * payment methods reuse this same instance.
  */
 let sharedPollar: PollarClient | undefined;
+
+const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+const fromBase64 = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+
+/** Calls the demo wallet's signer with the signed-in demo store's session. */
+async function demoWallet(path: string, init?: RequestInit) {
+  const { data } = await getBrowserClient().auth.getSession();
+  if (!data.session) throw new Error("Open the demo store first.");
+  const response = await fetch(path, { ...init, cache: "no-store", headers: { ...init?.headers, Authorization: "Bearer " + data.session.access_token, ...(init?.body ? { "Content-Type": "application/json" } : {}) } });
+  const result = await response.json();
+  if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "The demo wallet did not answer.");
+  return result as Record<string, string>;
+}
+
+/** The Sign In With Solana message text, as the Wallet Standard writes it from its input. */
+function signInMessage(input: SolanaSignInInput, address: string) {
+  let message = `${input.domain} wants you to sign in with your Solana account:\n${address}`;
+  if (input.statement) message += `\n\n${input.statement}`;
+  const fields: string[] = [];
+  if (input.uri) fields.push(`URI: ${input.uri}`);
+  if (input.version) fields.push(`Version: ${input.version}`);
+  if (input.chainId) fields.push(`Chain ID: ${input.chainId}`);
+  if (input.nonce) fields.push(`Nonce: ${input.nonce}`);
+  if (input.issuedAt) fields.push(`Issued At: ${input.issuedAt}`);
+  if (input.expirationTime) fields.push(`Expiration Time: ${input.expirationTime}`);
+  if (input.notBefore) fields.push(`Not Before: ${input.notBefore}`);
+  if (input.requestId) fields.push(`Request ID: ${input.requestId}`);
+  if (input.resources) { fields.push("Resources:"); for (const resource of input.resources) fields.push(`- ${resource}`); }
+  if (fields.length) message += `\n\n${fields.join("\n")}`;
+  return message;
+}
+
+/**
+ * The demo store's own Solana wallet as an external Pollar wallet. Its key stays on PayOn's server
+ * (src/server/demo-wallet.ts), which signs Pollar's Sign In With Solana message and each withdrawal
+ * Pollar builds, within the demo store's limits; the browser only passes the bytes along.
+ */
+const demoWalletAdapter: WalletAdapter = {
+  type: "payon-demo",
+  meta: { label: "PayOn demo store" },
+  chain: "SOLANA",
+  custody: "external",
+  isAvailable: async () => demoStoreEnabled,
+  connect: async () => ({ address: (await demoWallet("/api/v1/demo/wallet")).address }),
+  disconnect: async () => {},
+  getPublicKey: async () => (await demoWallet("/api/v1/demo/wallet").catch(() => null))?.address ?? null,
+  signIn: async (input) => {
+    const { address } = await demoWallet("/api/v1/demo/wallet");
+    const signedMessage = new TextEncoder().encode(signInMessage({ ...input, domain: input.domain ?? window.location.host }, address));
+    const { signature } = await demoWallet("/api/v1/demo/wallet/sign", { method: "POST", body: JSON.stringify({ kind: "message", value: toBase64(signedMessage) }) });
+    return { account: { address, publicKey: new PublicKey(address).toBytes() }, signedMessage, signature: fromBase64(signature), signatureType: "ed25519" };
+  },
+  signMessage: async (message) => {
+    const { signature } = await demoWallet("/api/v1/demo/wallet/sign", { method: "POST", body: JSON.stringify({ kind: "message", value: toBase64(message) }) });
+    return { signature: fromBase64(signature), signedMessage: message };
+  },
+  signSolanaTransaction: async (transaction) => {
+    const signed = await demoWallet("/api/v1/demo/wallet/sign", { method: "POST", body: JSON.stringify({ kind: "transaction", value: toBase64(transaction) }) });
+    return fromBase64(signed.transaction);
+  },
+};
 function pollarClient(apiKey: string) {
-  sharedPollar ??= new PollarClient({ apiKey, storage: createLocalStorageAdapter() });
+  sharedPollar ??= new PollarClient({ apiKey, storage: createLocalStorageAdapter(), walletAdapters: [demoWalletAdapter] });
   return sharedPollar;
 }
 
+const demoStoreEnabled = process.env.NEXT_PUBLIC_DEMO_STORE === "true";
 const noSubscribe = () => () => {};
 function useInBrowser() {
   return useSyncExternalStore(noSubscribe, () => true, () => false);
@@ -217,7 +280,7 @@ export function SignIn() {
 }
 
 /** Whether this deployment offers the shared demo store on its sign-in page. */
-export const demoStore = process.env.NEXT_PUBLIC_DEMO_STORE === "true";
+export const demoStore = demoStoreEnabled;
 const demoShop = process.env.NEXT_PUBLIC_DEMO_SHOP_URL;
 
 /**
