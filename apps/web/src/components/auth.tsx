@@ -2,7 +2,7 @@
 
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@supabase/supabase-js";
-import { createLocalStorageAdapter, PollarClient, type PollarPersistedSession } from "@pollar/core";
+import { createLocalStorageAdapter, PollarClient } from "@pollar/core";
 import { PollarProvider, usePollar } from "@pollar/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -19,36 +19,24 @@ function getBrowserClient() {
 }
 
 /**
- * Pollar persists its session through a pluggable storage adapter. Wrapping the
- * default adapter lets the page see the access token Pollar saved, so it can be
- * forwarded once to the backend for verification. Nothing is stored twice.
+ * The Pollar access token, read through the SDK's supported auth state (Pollar's guidance:
+ * getAuthState() gives { step: "authenticated", session } and the token is
+ * session.token.accessToken). It is forwarded only once Pollar has revalidated the session
+ * (verified), never from an optimistic restore.
  */
-let pollarToken: string | null = null;
-const tokenListeners = new Set<() => void>();
-function capture(key: string, value: string | null) {
-  if (!key.endsWith(":session")) return;
-  let next: string | null = null;
-  try { next = value ? (JSON.parse(value) as PollarPersistedSession).token?.accessToken ?? null : null; } catch { next = null; }
-  if (next === pollarToken) return;
-  pollarToken = next;
-  tokenListeners.forEach((listener) => listener());
-}
-let capturingStorage: ReturnType<typeof createLocalStorageAdapter> | undefined;
-function pollarStorage() {
-  if (capturingStorage) return capturingStorage;
-  const base = createLocalStorageAdapter();
-  capturingStorage = {
-    get: async (key) => { const value = await base.get(key); capture(key, value); return value; },
-    set: async (key, value) => { capture(key, value); await base.set(key, value); },
-    remove: async (key) => { capture(key, null); await base.remove(key); },
+function usePollarToken(client: PollarClient | null) {
+  const read = () => {
+    const state = client?.getAuthState();
+    return state?.step === "authenticated" && state.verified ? state.session.token?.accessToken ?? null : null;
   };
-  return capturingStorage;
-}
-function usePollarToken() {
-  return useSyncExternalStore(
-    (listener) => { tokenListeners.add(listener); return () => { tokenListeners.delete(listener); }; },
-    () => pollarToken, () => null,
-  );
+  const [token, setToken] = useState<string | null>(read);
+  useEffect(() => {
+    if (!client) return;
+    setToken(read());
+    return client.onAuthStateChange(() => setToken(read()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client]);
+  return token;
 }
 
 /**
@@ -60,7 +48,7 @@ function usePollarToken() {
  */
 let sharedPollar: PollarClient | undefined;
 function pollarClient(apiKey: string) {
-  sharedPollar ??= new PollarClient({ apiKey, storage: pollarStorage() });
+  sharedPollar ??= new PollarClient({ apiKey, storage: createLocalStorageAdapter() });
   return sharedPollar;
 }
 
@@ -99,7 +87,7 @@ export function useSolanaWallet() {
  */
 export function SignIn() {
   const pollar = usePollar();
-  const token = usePollarToken();
+  const token = usePollarToken(pollar.getClient());
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);

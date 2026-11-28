@@ -8,7 +8,7 @@ import { CheckoutError, env } from "./checkout";
  * login into a Supabase session without asking for a second email code.
  *
  * 1. The browser forwards the Pollar SDK access token.
- * 2. Pollar's Server API verifies it was issued for this app and returns the
+ * 2. Pollar's Server API (v3; v1 is frozen) verifies it was issued for this app and returns the
  *    verified profile. Only the email comes from Pollar, never from the browser.
  * 3. The backend finds or creates the Supabase user with that confirmed email and
  *    redeems a one-time sign-in token for it server side, so no email is sent.
@@ -35,7 +35,7 @@ async function verifiedPollarEmail(token: string) {
   if (!key.startsWith("sec_testnet_")) throw new CheckoutError(503, "Use a Pollar test application.");
   let response: Response;
   try {
-    response = await fetch("https://server.api.pollar.xyz/v1/tokens/verify", {
+    response = await fetch("https://server.api.pollar.xyz/v3/tokens/verify", {
       method: "POST", cache: "no-store", signal: AbortSignal.timeout(8_000),
       headers: { "x-pollar-api-key": key, "content-type": "application/json" },
       body: JSON.stringify({ token }),
