@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { formatUsdc } from "@devpack/contracts";
 import { checkoutApi, SignIn, signOut, useSolanaWallet, useVerifiedSession, WalletProvider } from "./auth";
 import { PollarMark, TokenIcon } from "./brand";
+import { Icon } from "./icons";
 
 /**
  * A customer's own Pollar wallet, outside any checkout. Pollar is an embedded wallet: it has no app of
@@ -60,20 +61,20 @@ function WalletPanel({ session, address, pollar }: { session: Session; address: 
       <code title={address}>{address.slice(0, 6)}…{address.slice(-6)}</code>
       <button type="button" className="button secondary small" onClick={() => {
         void navigator.clipboard?.writeText(address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); });
-      }}>{copied ? "Copied" : "Copy address"}</button>
+      }}><Icon name={copied ? "check" : "copy"} size={16} />{copied ? "Copied" : "Copy address"}</button>
     </div>
     <p className="hint">Signed in as {session.user.email}. This is a Solana devnet wallet; send it only devnet USDC or SOL.</p>
     <div className="wallet-actions">
-      <button type="button" className="button primary" onClick={() => pollar.openRampModal()}>Add USDC</button>
-      <button type="button" className="button secondary" onClick={() => pollar.openReceiveModal()}>Receive</button>
-      <button type="button" className="button secondary" onClick={() => pollar.openSendModal()}>Send</button>
-      <button type="button" className="button secondary" onClick={() => pollar.openTxHistoryModal()}>History</button>
+      <button type="button" className="button primary" onClick={() => pollar.openRampModal()}><Icon name="deposit" />Add USDC</button>
+      <button type="button" className="button secondary" onClick={() => pollar.openReceiveModal()}><Icon name="receive" />Receive</button>
+      <button type="button" className="button secondary" onClick={() => pollar.openSendModal()}><Icon name="withdraw" />Send</button>
+      <button type="button" className="button secondary" onClick={() => pollar.openTxHistoryModal()}><Icon name="history" />History</button>
     </div>
     <div className="form-stack">
-      <button type="button" className="button secondary" onClick={() => pollar.openRecoveryModal()}>Back up or export this wallet</button>
+      <button type="button" className="button secondary" onClick={() => pollar.openRecoveryModal()}><Icon name="shield" />Back up or export this wallet</button>
       <p className="hint">Add a passkey or recovery email, or export the recovery phrase to use this wallet in Phantom or Solflare. Keep the phrase private: anyone who has it controls the wallet.</p>
     </div>
     <p className="powered"><PollarMark size={16} /> Secured by Pollar Auth</p>
-    <button type="button" className="button secondary" onClick={() => void signOut(pollar)}>Sign out</button>
+    <button type="button" className="button secondary" onClick={() => void signOut(pollar)}><Icon name="signOut" />Sign out</button>
   </div>;
 }

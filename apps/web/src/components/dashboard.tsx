@@ -14,6 +14,7 @@ import { checkoutApi, DemoSignIn, demoStore, SignIn, signOut, useSolanaWallet, u
 import { ThemeToggle } from "./theme-toggle";
 
 import { DevnetChip, PollarMark, SolanaMark, TokenIcon } from "./brand";
+import { Icon } from "./icons";
 type View = "overview" | "payments" | "withdraw" | "sign" | "developers";
 type Channel = "counter" | "online" | "sign";
 type Row = {
@@ -168,7 +169,7 @@ function Setup({ session, onCreated }: { session: Session; onCreated: () => Prom
 const icons: Record<View, React.ReactNode> = {
   overview: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 16V9m5 7V4m5 12v-6m4 6H2" strokeLinecap="round" /></svg>,
   payments: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="4" width="14" height="12" rx="2" /><path d="M3 8h14M7 12h3" strokeLinecap="round" /></svg>,
-  withdraw: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M4 15.5h12" strokeLinecap="round" strokeLinejoin="round" /></svg>,
+  withdraw: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M10 16V5m0 0L6.5 8.5M10 5l3.5 3.5M4 3.5h12" strokeLinecap="round" strokeLinejoin="round" /></svg>,
   sign: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 3h5v5H3zM12 3h5v5h-5zM3 12h5v5H3zM12 12h2v2h-2zM16 16h1v1h-1z" /></svg>,
   developers: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m7 6-4 4 4 4m6-8 4 4-4 4" strokeLinecap="round" strokeLinejoin="round" /></svg>,
 };
@@ -178,7 +179,11 @@ function App({ session, workspace, analytics, error, refresh }: {
   session: Session; workspace: Workspace; analytics: Analytics | null; error: string; refresh: () => Promise<void>;
 }) {
   const { pollar } = useSolanaWallet();
-  const [view, setView] = useState<View>("overview");
+  // "?view=withdraw" opens a view directly; the Android app links to Withdraw this way.
+  const [view, setView] = useState<View>(() => {
+    const asked = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("view");
+    return asked && asked in viewName ? asked as View : "overview";
+  });
   const merchant = workspace.merchant!;
   const rows = useMemo<Row[]>(() => {
     const checkouts: Row[] = workspace.activity.map(({ payment, orderReference, createdAt }) => ({
@@ -234,7 +239,7 @@ function Overview({ session, workspace, analytics, rows, review, refresh, openPa
   const sales = analytics ? analytics.counts.paid + analytics.counts.deposits : null;
   return <>
     <Head title="Overview" lead="Verified payments to your store over the last 30 days. Every figure comes from a finalized Solana transaction.">
-      <button type="button" className="button primary" onClick={openWithdraw}>Withdraw</button>
+      <button type="button" className="button primary" onClick={openWithdraw}><Icon name="withdraw" />Withdraw</button>
     </Head>
     <section className="grid-kpi" aria-label="Key figures">
       <Kpi mark={<TokenIcon asset="USDC" size={18} />} label="Available USDC" value={workspace.usdcBalance === null ? "Unavailable" : formatUsdc(workspace.usdcBalance)} unit={workspace.usdcBalance === null ? "" : "USDC"} sub="In your settlement wallet" />
@@ -622,8 +627,8 @@ function Withdraw({ workspace, refresh }: { workspace: Workspace; refresh: () =>
     <h2 id="withdraw-h">New withdrawal</h2>
     <p className="hint">Available: {usdc} and {sol} in your settlement wallet <code>{short(settlement)}</code>.</p>
     <div className="filters" role="group" aria-label="Withdraw to">
-      <button type="button" aria-pressed={mode === "bank"} onClick={() => setMode("bank")}><span className="with-mark"><PollarMark size={14} />To bank</span></button>
-      <button type="button" aria-pressed={mode === "address"} onClick={() => setMode("address")}>To address</button>
+      <button type="button" aria-pressed={mode === "bank"} onClick={() => setMode("bank")}><span className="with-mark"><Icon name="bank" size={15} />To bank</span></button>
+      <button type="button" aria-pressed={mode === "address"} onClick={() => setMode("address")}><span className="with-mark"><Icon name="send" size={15} />To address</span></button>
     </div>
     {workspace.demo && !ownWallet ? <DemoWalletConnect settlement={settlement} />
     : !ownWallet ? <p role="alert" className="notice error">
