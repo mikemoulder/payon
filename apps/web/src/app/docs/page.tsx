@@ -184,7 +184,7 @@ curl -X POST ${origin}/mcp \\
   -H "Accept: application/json, text/event-stream" \\
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
        "params":{"name":"create_checkout",
-                 "arguments":{"service_id":"logo-critique","job_id":"job-42"}}}'
+                 "arguments":{"service_id":"wallet-report","job_id":"job-42"}}}'
 `}</Code>
           <p>Errors the agent can act on, such as an unknown service, a malformed job ID or a checkout from another store, come back as tool results with <code>isError: true</code> and a plain message. A missing or wrong key returns HTTP 401.</p>
         </section>
@@ -193,7 +193,7 @@ curl -X POST ${origin}/mcp \\
           <h2>Deliver once</h2>
           <p>Delivery is the agent&apos;s side of the contract. Key the work by the same job ID, save the output once, and return the saved output on every retry.</p>
           <Code label="Service runner pattern">{`
-const checkout = await mcp.callTool("create_checkout", { service_id: "logo-critique", job_id: job.id });
+const checkout = await mcp.callTool("create_checkout", { service_id: "wallet-report", job_id: job.id });
 await tellBuyer(job.buyer, checkout.structuredContent.checkout_url);
 
 for (let wait = 5_000; ; wait = Math.min(wait * 1.5, 15_000)) {

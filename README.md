@@ -66,6 +66,12 @@ claude mcp add --transport http payon https://<your PayOn origin>/mcp \
   --header "Authorization: Bearer $PAYON_STORE_KEY"
 ```
 
+`apps/agent-example` is a working agent built on the official MCP TypeScript SDK. It sells a `wallet-report` service: it creates the checkout for a job, prints the link for the buyer, polls the status with backoff, and runs the report from finalized devnet state only once the payment is verified. Each job's result is stored once and returned on later runs.
+
+```sh
+PAYON_MCP_URL=http://localhost:3000/mcp PAYON_STORE_KEY=store_... npm run agent:example -- <wallet address>
+```
+
 Agent checkouts appear in the merchant ledger as "Agent job". Replacing the store key in the dashboard revokes the old key for both the SDK and agents. Status lookups only return agent checkouts of the calling store.
 
 ## Verification

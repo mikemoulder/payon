@@ -1,14 +1,20 @@
 {
   "name": "devpack-payments",
   "private": true,
-  "workspaces": ["apps/*", "packages/*"],
-  "engines": { "node": ">=22.13.0" },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "dev": "npm run dev -w @devpack/web",
     "dev:merchant": "npm run start -w @devpack/merchant",
     "dev:test-login": "node --env-file=apps/web/.env.local scripts/test-login.mjs",
     "build": "npm run build -w @devpack/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test -w @devpack/web"
+    "test": "npm run test -w @devpack/web",
+    "agent:example": "npm run start -w @devpack/agent-example --"
   }
 }
