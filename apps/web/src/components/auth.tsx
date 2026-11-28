@@ -169,7 +169,7 @@ function signInError(state: Extract<AuthState, { step: "error" }>) {
  * reconnects the Solana wallet on the device; once its session is verified, the backend
  * checks the token and returns the matching PayOn session.
  */
-export function SignIn() {
+export function SignIn({ audience = "merchant" }: { audience?: "merchant" | "buyer" }) {
   const pollar = usePollar();
   const client = pollar.getClient();
   const auth = useAuthState(client);
@@ -252,7 +252,7 @@ export function SignIn() {
       <p role="alert" className="notice error">{error}</p>
       <button className="button primary" onClick={() => setAttempt((value) => value + 1)}>Try again</button>
       <button className="button secondary" onClick={() => pollar.logout()}>Use a different email</button>
-    </> : <p role="status" className="hint">{busy ? "Opening your store…" : "Signed in."}</p>}
+    </> : <p role="status" className="hint">{busy ? (audience === "buyer" ? "Connecting your Pollar wallet…" : "Opening your store…") : "Signed in."}</p>}
   </div>;
 
   if (step === "authenticated" || checking) return <p role="status" className="hint">Signing you in and preparing your Solana wallet…</p>;
@@ -276,7 +276,7 @@ export function SignIn() {
     </label>
     {error && <p role="alert" id="signin-error" className="notice error">{error}</p>}
     <button className="button primary" disabled={sending}>{sending ? "Sending the code…" : "Email me a code"}</button>
-    <p className="hint">New here? The same step creates your account and your Solana wallet.</p>
+    <p className="hint">{audience === "buyer" ? "New to Pollar? This step creates your Pollar wallet. You can add USDC to it before paying." : "New here? The same step creates your account and your Solana wallet."}</p>
     <p className="powered"><PollarMark size={16} /> Secured by Pollar Auth</p>
   </form>;
 }

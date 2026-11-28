@@ -820,6 +820,14 @@ async function nativeBalance(address: string): Promise<string | null> {
   } catch { return null; }
 }
 
+/** A signed-in buyer's own USDC balance, so the Pollar checkout can say whether it covers the order. */
+export async function buyerUsdcBalance(request: Request, input: unknown) {
+  await requireUser(request);
+  const address = addressSchema.safeParse(input);
+  if (!address.success) throw new CheckoutError(400, "Wallet address is invalid.");
+  return { usdc: await walletBalance(address.data) };
+}
+
 async function walletBalance(address: string): Promise<string | null> {
   try {
     const connection = rpc();

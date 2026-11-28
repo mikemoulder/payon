@@ -377,3 +377,5 @@ pre.code .k { color: var(--code-k); } pre.code .s { color: var(--code-s); } pre.
 [data-theme="dark"] .brand-ink { filter: invert(1); }
 .button .brand-pollar { margin-right: 2px; }
 .wallet-pay .button .wallet-marks { margin-right: 4px; }
+.buyer-wallet { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); font-size: 14px; }
+.fund-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }

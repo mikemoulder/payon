@@ -3,6 +3,7 @@
 import {
   formatUsdc, paymentAttemptSchema, paymentViewSchema, solanaPayRequestSchema, type PaymentView, type SolanaPayRequest,
 } from "@devpack/contracts";
+import type { Session } from "@supabase/supabase-js";
 import QRCode from "qrcode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { checkoutApi, SignIn, useSolanaWallet, useVerifiedSession, WalletProvider } from "./auth";
@@ -203,13 +204,59 @@ function PollarPayment({ payment, token, onUpdate, onBack }: {
   return <div className="form-stack">
     {notice && <p className="notice" role="status">{notice}</p>}
     {session === undefined ? <p role="status">Checking your session…</p> :
-      !session ? <SignIn /> :
+      !session ? <SignIn audience="buyer" /> :
       payment.status === "confirming" ? <button className="button primary" disabled={busy} onClick={() => void complete(false)}>Check payment status</button> :
       !address ? <div className="form-stack">
         <p className="hint">Use {session.user.email} in Pollar to connect or create your Solana wallet.</p>
         <button className="button primary" onClick={pollar.openLoginModal}>{pollar.isAuthenticated ? "Open Pollar wallet" : "Continue with Pollar"}</button>
       </div> :
-      <button className="button primary" disabled={busy} onClick={() => void complete(true)}>{busy ? "Checking payment…" : `Pay ${formatUsdc(payment.amount)} USDC`}</button>}
+      <BuyerWallet address={address} amount={payment.amount} session={session} pollar={pollar}>
+        <button className="button primary" disabled={busy} onClick={() => void complete(true)}>{busy ? "Checking payment…" : `Pay ${formatUsdc(payment.amount)} USDC`}</button>
+      </BuyerWallet>}
     {onBack && <button className="button secondary" type="button" onClick={onBack}>Choose another way to pay</button>}
+  </div>;
+}
+
+/**
+ * The buyer's Pollar wallet at checkout: Pollar created it at sign-in, empty. It shows the address and
+ * the USDC balance; the Pay button only once the balance covers the order, and otherwise the ways to
+ * add USDC: buy it through Pollar, receive it from another wallet, or (devnet) Circle's faucet.
+ */
+function BuyerWallet({ address, amount, session, pollar, children }: {
+  address: string; amount: string; session: Session; pollar: ReturnType<typeof useSolanaWallet>["pollar"]; children: React.ReactNode;
+}) {
+  const [usdc, setUsdc] = useState<string | null | undefined>(undefined);
+  const [checking, setChecking] = useState(false);
+  const read = useCallback(async () => {
+    setChecking(true);
+    try {
+      const data = await checkoutApi(`/api/v1/wallet/usdc?address=${encodeURIComponent(address)}`, session) as { usdc: string | null };
+      setUsdc(data.usdc);
+    } catch { setUsdc(null); } finally { setChecking(false); }
+  }, [address, session]);
+  useEffect(() => { void read(); }, [read]);
+  // Coming back from Pollar's buy or receive screen, or from another wallet, reads the balance again.
+  useEffect(() => {
+    const again = () => void read();
+    window.addEventListener("focus", again);
+    return () => window.removeEventListener("focus", again);
+  }, [read]);
+
+  const short = address.slice(0, 4) + "…" + address.slice(-4);
+  const enough = usdc != null && BigInt(usdc) >= BigInt(amount);
+  return <div className="form-stack">
+    <div className="buyer-wallet">
+      <span className="with-mark"><PollarMark size={18} /> Your Pollar wallet <code>{short}</code></span>
+      <span className="with-mark"><TokenIcon asset="USDC" size={16} />{usdc === undefined ? "Reading balance…" : usdc === null ? "Balance unavailable" : `${formatUsdc(usdc)} USDC`}</span>
+    </div>
+    {usdc === undefined ? null : enough || usdc === null ? children : <>
+      <p className="notice" role="status">This order needs {formatUsdc(amount)} USDC and your Pollar wallet has {formatUsdc(usdc)}. Add {formatUsdc((BigInt(amount) - BigInt(usdc)).toString())} USDC, then pay.</p>
+      <div className="fund-options">
+        <button type="button" className="button primary" onClick={() => pollar.openRampModal()}>Buy USDC with Pollar</button>
+        <button type="button" className="button secondary" onClick={() => pollar.openReceiveModal()}>Show my wallet address</button>
+      </div>
+      <p className="hint">Buy pays by bank or card where Pollar has a route for your country. Or send USDC on Solana to your wallet address from another wallet or an exchange. Testing on devnet: <a className="text-link" href="https://faucet.circle.com" target="_blank" rel="noreferrer">Circle&apos;s faucet</a> gives free test USDC; choose Solana Devnet and paste your address.</p>
+      <button type="button" className="button secondary" disabled={checking} onClick={() => void read()}>{checking ? "Checking…" : "Check my balance again"}</button>
+    </>}
   </div>;
 }
