@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { devnetUsdcMint } from "@devpack/contracts";
 import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
-import { acceptableSignIn, assessDemoTransaction, recoverTransactionBytes } from "../src/server/demo-wallet";
+import { acceptableSignIn, assessDemoTransaction } from "../src/server/demo-wallet";
 import { usdcAccount } from "../src/server/verify-transfer";
 
 const tokenProgram = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
@@ -45,14 +45,4 @@ test("signs only a Sign In With Solana message for this wallet from a known doma
   assert.equal(acceptableSignIn(message("evil.example", address), address, hosts), false, "unknown domain");
   assert.equal(acceptableSignIn(message("localhost", other.toBase58()), address, hosts), false, "another wallet");
   assert.equal(acceptableSignIn("transfer everything", address, hosts), false, "not a sign-in message");
-});
-
-test("recovers a transaction Pollar sent as hex and the SDK decoded as base64", () => {
-  const transaction = Buffer.from(Array.from({ length: 576 }, (_, i) => (i * 37) % 256));
-  const asHex = transaction.toString("hex");
-  const mangled = Buffer.from(asHex, "base64");               // what @pollar/core 0.12.0 hands the wallet
-  assert.equal(mangled.length, 864);
-  assert.deepEqual(recoverTransactionBytes(mangled), { raw: transaction, hex: true });
-  const plain = Buffer.from([1, 2, 3, 250, 251]);
-  assert.deepEqual(recoverTransactionBytes(plain), { raw: plain, hex: false });
 });

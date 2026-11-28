@@ -34,7 +34,7 @@
     "@devpack/contracts": "0.1.0",
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo/metro-runtime": "~58.0.15",
-    "@pollar/core": "0.12.0",
+    "@pollar/core": "0.12.1-rc.30",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@solana-mobile/seeker-connect-react-native": "^0.2.0",
     "@solana/kit": "^8.4.0",

@@ -71,12 +71,6 @@ export function acceptableSignIn(text: string, address: string, allowedHosts: st
   return lines.some((line) => /^Nonce: \S{8,}$/.test(line));
 }
 
-/** The transaction bytes, whether the wallet was handed them directly or as hex text decoded as base64. */
-export function recoverTransactionBytes(bytes: Buffer) {
-  const text = bytes.toString("base64");
-  if (/^[0-9a-f]+$/.test(text) && text.length % 2 === 0) return { raw: Buffer.from(text, "hex"), hex: true };
-  return { raw: bytes, hex: false };
-}
 
 type Assessment = { ok: true; amount: bigint } | { ok: false; reason: string };
 
@@ -160,12 +154,10 @@ export async function demoWalletSign(request: Request, input: unknown) {
     return { signature: sign(null, bytes, key).toString("base64") };
   }
 
-  // Pollar's ramp payload carries the transaction as hex, which @pollar/core 0.12.0 decodes as
-  // base64 before handing it to the wallet. Hex digits are valid base64, so the hex text is recovered
-  // exactly; the signed transaction goes back the same way, as the hex text Pollar sent.
-  const { raw, hex } = recoverTransactionBytes(bytes);
+  // @pollar/core hands the wallet the transaction's own bytes (since 0.12.1, also for ramp legs that
+  // Pollar's service sends as hex) and re-encodes the signed bytes for whichever service asked.
   let transaction: VersionedTransaction;
-  try { transaction = VersionedTransaction.deserialize(raw); } catch {
+  try { transaction = VersionedTransaction.deserialize(bytes); } catch {
     throw new CheckoutError(400, "The transaction could not be read.");
   }
   const connection = new Connection(env("SOLANA_RPC_URL"), "confirmed");
@@ -177,6 +169,6 @@ export async function demoWalletSign(request: Request, input: unknown) {
   transaction.sign([keypair]);
   console.info("Demo wallet signed a withdrawal of", verdict.amount.toString(), "USDC base units");
   const signed = Buffer.from(transaction.serialize());
-  return { transaction: hex ? signed.toString("hex") : signed.toString("base64") };
+  return { transaction: signed.toString("base64") };
 }
 
