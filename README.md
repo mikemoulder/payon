@@ -52,7 +52,21 @@ const { payment, checkoutUrl } = await checkout.createPayment({
 const status = await checkout.getPayment(payment.id);
 ```
 
-Fulfill an order once after its state is `paid`. A buyer redirect indicates navigation only. The package is available in this workspace for integration development.
+Fulfill an order once after its state is `paid`. A buyer redirect indicates navigation only. The package is available in this workspace for integration development. The full guide, with the HTTP API, statuses and errors, is served at `/docs`.
+
+## AI agents (MCP)
+
+An agent that sells a service charges for each job through PayOn's MCP server at `/mcp` (Streamable HTTP, stateless, protocol 2025-11-25, 2025-06-18 or 2025-03-26). It authenticates with the store key as a Bearer token and has two tools.
+
+- `create_checkout` takes a `service_id` and the agent's own `job_id`, and returns the hosted checkout link for the buyer. The price comes from the operator's `AGENT_SERVICES` setting, never from the agent. The job ID is the creation key, so a retry returns the same checkout.
+- `get_checkout_status` returns the verified status, `deliver: true` only once a finalized, exact USDC transfer is recorded, and the receipt with the transaction signature and explorer link. While a payment is unresolved, each call runs one throttled on-chain check, so the status advances without a scheduler.
+
+```sh
+claude mcp add --transport http payon https://<your PayOn origin>/mcp \
+  --header "Authorization: Bearer $PAYON_STORE_KEY"
+```
+
+Agent checkouts appear in the merchant ledger as "Agent job". Replacing the store key in the dashboard revokes the old key for both the SDK and agents. Status lookups only return agent checkouts of the calling store.
 
 ## Verification
 
@@ -62,7 +76,7 @@ npm test
 npm run build
 ```
 
-The tests exercise on-chain proof matching, Postgres invariants and row security, signer challenges, and the storefront client contract. Bank withdrawals, SOL conversion, and an authenticated Pollar transfer in a configured app remain separate integration milestones.
+The tests exercise on-chain proof matching, Postgres invariants and row security, signer challenges, the storefront client contract, and the MCP tools (protocol handling, idempotent job checkouts, scoping and the service catalog). Bank withdrawals, SOL conversion, and an authenticated Pollar transfer in a configured app remain separate integration milestones.
 
 ## Project documents
 
