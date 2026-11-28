@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { CheckoutError, env } from "./checkout";
+import { CheckoutError, env, requireUser } from "./checkout";
 
 /**
  * Pollar is the only sign-in a person sees. Supabase still owns application
@@ -99,4 +99,18 @@ export async function demoSession() {
   const email = demoEmail();
   if (!email) throw new CheckoutError(404, "This deployment has no demo store.");
   return sessionForEmail(email);
+}
+
+/**
+ * A one-time sign-in code for the Android app's own account, so the website opened from the app
+ * (Withdraw, the dashboard) acts for that account and not for whoever is signed in to the phone's
+ * browser. It is a Supabase magic-link token: single use and short-lived. The app puts it in the
+ * URL fragment, which never reaches a server, and /handoff redeems it in the browser.
+ */
+export async function handoffToken(request: Request) {
+  const user = await requireUser(request);
+  const link = await adminClient().auth.admin.generateLink({ type: "magiclink", email: user.email });
+  const tokenHash = link.data?.properties?.hashed_token;
+  if (link.error || !tokenHash) throw new CheckoutError(503, "The website could not be opened for this account. Try again.");
+  return { tokenHash };
 }

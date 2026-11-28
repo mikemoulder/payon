@@ -87,7 +87,7 @@ export async function requireDemoUser(request: Request) {
   return user;
 }
 
-async function requireUser(request: Request) {
+export async function requireUser(request: Request) {
   const bearer = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
   if (!bearer) throw new CheckoutError(401, "Sign in to continue.");
   const { data, error } = await database().auth.getUser(bearer);

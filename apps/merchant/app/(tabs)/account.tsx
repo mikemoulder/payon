@@ -4,7 +4,7 @@ import { router } from 'expo-router'
 import { ArrowDown, ArrowUp, Building2, Globe, LayoutDashboard, Link2, FileText, LogOut, Network, Shield, Smartphone, Store } from 'lucide-react-native'
 import { useLinkWallet } from '@/features/merchant/use-link-wallet'
 import { initials, shortAddress } from '@/features/merchant/ledger'
-import { openPage, openWithdraw, storeUrl } from '@/features/merchant/links'
+import { openPage, openSignedIn, openWithdraw, storeUrl } from '@/features/merchant/links'
 import { useSession, useWorkspace } from '@/features/merchant/session'
 import { CopyButton } from '@/features/ui/copy-button'
 import { Group, Pill, Row, Screen, Text } from '@/features/ui/primitives'
@@ -43,7 +43,7 @@ export default function Account() {
 
     <Group title="Payouts" footer="Bank payouts run on Pollar’s test environment, so the transfer to your bank is simulated.">
       <Row icon={ArrowDown} label="Top up from my wallet" onPress={() => router.push('/top-up')} />
-      <Row icon={ArrowUp} label="Withdraw to bank or address" onPress={openWithdraw} last />
+      <Row icon={ArrowUp} label="Withdraw to bank or address" onPress={() => void openWithdraw(session)} last />
     </Group>
 
     <Group title="Linked wallet" footer={error || (workspace.demo
@@ -56,7 +56,7 @@ export default function Account() {
     </Group>
 
     <Group title="More">
-      <Row icon={LayoutDashboard} label="Web dashboard" onPress={() => openPage('/dashboard')} />
+      <Row icon={LayoutDashboard} label="Web dashboard" onPress={() => void openSignedIn(session, '/dashboard')} />
       <Row icon={Globe} label="Docs" onPress={() => openPage('/docs')} />
       <Row icon={FileText} label="Terms of service" onPress={() => openPage('/terms')} />
       <Row icon={Shield} label="Privacy policy" onPress={() => openPage('/privacy')} />

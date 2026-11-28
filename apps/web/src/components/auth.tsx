@@ -328,3 +328,20 @@ export async function checkoutApi(path: string, session: Session, options?: Requ
   if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Request failed.");
   return data;
 }
+
+/**
+ * Redeems the Android app's one-time code (from the URL fragment): signs this browser out of any
+ * other PayOn account, signs in to the app's, and returns the page to open next.
+ */
+export async function adoptHandoff(fragment: string) {
+  const params = new URLSearchParams(fragment.replace(/^#/, ""));
+  const tokenHash = params.get("token");
+  const next = params.get("next") ?? "/dashboard";
+  const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+  if (!tokenHash) throw new Error("This link has no sign-in code. Open it again from the app.");
+  const client = getBrowserClient();
+  await client.auth.signOut({ scope: "local" });
+  const { data, error } = await client.auth.verifyOtp({ token_hash: tokenHash, type: "email" });
+  if (error || !data.session) throw new Error("This link has expired or was already used. Open it again from the app.");
+  return { next: safeNext, email: data.session.user.email ?? "" };
+}

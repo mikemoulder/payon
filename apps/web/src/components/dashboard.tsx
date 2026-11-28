@@ -634,6 +634,7 @@ function Withdraw({ workspace, refresh }: { workspace: Workspace; refresh: () =>
     : !ownWallet ? <p role="alert" className="notice error">
       {address ? `You are signed in to Pollar with ${short(address)}, which is not this store's settlement wallet. ` : "Your Pollar wallet is not ready. "}
       Sign in with the store's Pollar account to withdraw.
+      {address && <button type="button" className="button secondary small" style={{ marginLeft: 10 }} onClick={() => pollar.logout()}>Sign out of this Pollar account</button>}
     </p> : mode === "bank" ? <div className="form-stack">
       <p className="hint">Sell USDC for your local currency, paid to your bank account. Pollar shows the rate, fees and payout before you approve, and asks for an identity check and your bank details the first time.</p>
       {routeError ? <p className="notice error">{routeError}</p>

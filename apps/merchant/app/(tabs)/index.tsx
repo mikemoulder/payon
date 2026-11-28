@@ -12,7 +12,7 @@ import { fonts, radius, space, useTheme } from '@/features/ui/theme'
 
 export default function Home() {
   const theme = useTheme()
-  const { workspace, analytics, items, refresh, refreshing, error } = useWorkspace()
+  const { workspace, analytics, items, refresh, refreshing, error, session } = useWorkspace()
   const wallet = useLinkWallet()
   const merchant = workspace?.merchant
   if (!workspace || !merchant) return null
@@ -46,7 +46,7 @@ export default function Home() {
       </View>
       <View style={{ flexDirection: 'row' }}>
         <QuickAction onHero label="Charge" icon={Plus} onPress={() => router.navigate('/sell')} />
-        <QuickAction onHero label="Withdraw" icon={ArrowUp} onPress={openWithdraw} />
+        <QuickAction onHero label="Withdraw" icon={ArrowUp} onPress={() => void openWithdraw(session)} />
         <QuickAction onHero label="Store QR" icon={QrCode} onPress={() => router.navigate('/store')} />
         <QuickAction onHero label="Top up" icon={ArrowDown} onPress={() => router.push('/top-up')} />
       </View>
