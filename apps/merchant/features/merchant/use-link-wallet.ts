@@ -4,6 +4,7 @@ import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { merchantApi } from './api'
 import { useWorkspace } from './session'
 import { walletErrorMessage } from './wallet-errors'
+import { online } from './after-wallet'
 
 /**
  * Proves the merchant controls the wallet on this phone: connect through Mobile Wallet Adapter, sign
@@ -27,14 +28,14 @@ export function useLinkWallet() {
     setBusy(true); setError('')
     try {
       const account = wallet.account ?? await wallet.connect()
-      const challenge = await merchantApi('/api/v1/merchant/wallet', session, {
+      const challenge = await online(() => merchantApi('/api/v1/merchant/wallet', session, {
         method: 'POST', body: JSON.stringify({ action: 'challenge', address: account.address }),
-      }) as { id: string; message: string }
+      })) as { id: string; message: string }
       const message = new TextEncoder().encode(challenge.message)
       const signature = extractSignature(await wallet.signMessages(message), message)
-      const result = await merchantApi('/api/v1/merchant/wallet', session, {
+      const result = await online(() => merchantApi('/api/v1/merchant/wallet', session, {
         method: 'POST', body: JSON.stringify({ action: 'verify', challenge: challenge.id, signature: Base64.fromUint8Array(signature) }),
-      }) as { address: string; saved?: boolean }
+      })) as { address: string; saved?: boolean }
       if (result.saved === false) { demoVerified = result.address; listeners.forEach((listener) => listener()) }
       await refresh()
     } catch (cause) { setError(walletErrorMessage(cause, 'The wallet could not be linked.')) }

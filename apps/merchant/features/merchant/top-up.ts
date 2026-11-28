@@ -3,6 +3,7 @@ import {
   findAssociatedTokenPda, getCreateAssociatedTokenIdempotentInstruction, getTransferCheckedInstruction, TOKEN_PROGRAM_ADDRESS,
 } from '@solana-program/token'
 import { devnetUsdcMint, usdcDecimals } from '@devpack/contracts'
+import { isNetworkFailure } from './api'
 
 const mint = address(devnetUsdcMint)
 
@@ -29,5 +30,9 @@ export async function topUpInstructions(from: Address, to: Address, baseUnits: b
 /** The devnet USDC this wallet holds, in base units (0 when it has no USDC account yet). */
 export async function usdcHeld(rpc: { getTokenAccountBalance: (account: Address) => { send: () => Promise<{ value: { amount: string } }> } }, owner: Address) {
   const [account] = await findAssociatedTokenPda({ owner, mint, tokenProgram: TOKEN_PROGRAM_ADDRESS })
-  try { return BigInt((await rpc.getTokenAccountBalance(account).send()).value.amount) } catch { return 0n }
+  try { return BigInt((await rpc.getTokenAccountBalance(account).send()).value.amount) } catch (cause) {
+    // Only a missing USDC account means "none"; a network failure is reported as one.
+    if (isNetworkFailure(cause)) throw cause
+    return 0n
+  }
 }

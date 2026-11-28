@@ -21,6 +21,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Client, createDefaultClient, SolanaCluster } from '@wallet-ui/react-native-kit'
 import { createContext, PropsWithChildren, useContext, useMemo } from 'react'
 import { Base64 } from 'js-base64'
+import { online } from '@/features/merchant/after-wallet'
 
 export interface SeekerWalletAccount {
   address: Address
@@ -97,7 +98,7 @@ export function SeekerWalletProvider({
       identity,
       async sendTransactions(instructions) {
         const { address } = connected()
-        const { value: latestBlockhash } = await client.rpc.getLatestBlockhash().send()
+        const { value: latestBlockhash } = await online(() => client.rpc.getLatestBlockhash().send())
         const transaction = pipe(
           createTransactionMessage({ version: 0 }),
           (message) => setTransactionMessageFeePayer(address, message),
@@ -109,8 +110,9 @@ export function SeekerWalletProvider({
         // The wallet only signs; PayOn submits to this app's own cluster (devnet), so the transfer goes
         // through whichever network the wallet app itself is set to.
         const [signed] = await (await seeker()).signTransactions([payload])
-        return await client.rpc.sendTransaction(Base64.fromUint8Array(signed) as Base64EncodedWireTransaction,
-          { encoding: 'base64', preflightCommitment: 'confirmed' }).send()
+        // Resending the same signed transaction is safe: Solana deduplicates it by signature.
+        return await online(() => client.rpc.sendTransaction(Base64.fromUint8Array(signed) as Base64EncodedWireTransaction,
+          { encoding: 'base64', preflightCommitment: 'confirmed' }).send())
       },
       async signIn(payload) {
         const client = await seeker()

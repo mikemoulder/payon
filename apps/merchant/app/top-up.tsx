@@ -11,6 +11,7 @@ import { explorerUrl, shortAddress } from '@/features/merchant/ledger'
 import { useWorkspace } from '@/features/merchant/session'
 import { topUpInstructions, usdcHeld } from '@/features/merchant/top-up'
 import { walletErrorMessage } from '@/features/merchant/wallet-errors'
+import { online } from '@/features/merchant/after-wallet'
 import { Button, Card, Field, IconBubble, Notice, Text } from '@/features/ui/primitives'
 import { radius, space, useTheme } from '@/features/ui/theme'
 
@@ -36,7 +37,7 @@ export default function TopUp() {
     try {
       const units = BigInt(parseUsdc(amount))
       const account = wallet.account ?? await wallet.connect()
-      const held = await usdcHeld(wallet.client.rpc, account.address)
+      const held = await online(() => usdcHeld(wallet.client.rpc, account.address))
       if (held < units) {
         throw new Error(held === 0n
           ? 'This wallet has no devnet USDC yet. Get some at faucet.circle.com (Solana Devnet), then try again.'
