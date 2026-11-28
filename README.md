@@ -7,7 +7,7 @@ It runs on Solana devnet with test USDC, and Pollar's test environment simulates
 | | |
 | --- | --- |
 | **Website and merchant dashboard** | https://getpayon.vercel.app (choose **Open the demo store** on the sign-in page) |
-| **Android merchant app** | [Download the APK](https://expo.dev/artifacts/eas/DaL8S59P2473fqLSDQn72g89u4MUq2eC1kAkhPdvQPc.apk) |
+| **Android merchant app** | [Download the APK](https://github.com/mikemoulder/payon/releases/download/v0.1.0/payon-0.1.0.apk) ([release notes](https://github.com/mikemoulder/payon/releases/tag/v0.1.0)) |
 | **Demo online store (Tollmark)** | https://tollmark-shop.vercel.app |
 | **Checkout SDK** | [`payon-checkout`](https://www.npmjs.com/package/payon-checkout) on npm |
 | **Printable counter sign** | https://getpayon.vercel.app/print/tollmark |
@@ -89,11 +89,12 @@ Pollar is PayOn's identity, wallet and cash-out layer. Every account, every merc
 - Android top up signed through Mobile Wallet Adapter (Solflare on a phone), 1 USDC: [transaction](https://explorer.solana.com/tx/2NvVK8NBMGvqGA6xumahFKLkRDWTJufLZsa3nbvvTwkhcVbwfPw2iL1AMhhLgdA53SsgpKTkUh7LA7RwBrAqarvU?cluster=devnet)
 - Pollar bank withdrawal from a merchant's Pollar wallet, 2 USDC sold for a simulated 1.86 USD: [transaction](https://explorer.solana.com/tx/31sQt8vx8YyS5Bnps5Zcc5G4PFgULuEPLTjp4tE75d3iFoEKyEeaMEtpwZU1G6T81YFT6YpKioyBWt6Hs4WdBpMz?cluster=devnet)
 - Pollar bank withdrawal from the demo store's external wallet, 2 USDC: [transaction](https://explorer.solana.com/tx/2jZ4yJVynEoUudUDfKAWtNUPzWWe3YNVWeTdh8VtvLsNEpKfzSehLDY2w7M3sXhhd8TQPeWZmxoozizkXm3L4xwj?cluster=devnet)
+- Pollar bank withdrawal from the demo store on `@pollar/core` 0.12.1-rc.30 (after Pollar's fix for external Solana wallets), 2 USDC sold, "Transfer completed": [transaction](https://explorer.solana.com/tx/67gss8MYrJaJb4Y11oCeK8gCwwX8dyasqJDvDg7gJTFkA7pgrH2AKYyW12cs6aRFY6TghnhhPX3TuxqRBLX6D96M?cluster=devnet)
 - Pollar send to an address from the demo store, 0.5 USDC: [transaction](https://explorer.solana.com/tx/4DHGTx4sCuFeo4Dnj2HFXMPvSUnnNGgFXrgFpMZxxMt8A95VojRKkbZoTpixd5LvPaTrDcmRFKkGgJdrjreqjax?cluster=devnet)
 
 ## Try it
 
-1. Install [the APK](https://expo.dev/artifacts/eas/DaL8S59P2473fqLSDQn72g89u4MUq2eC1kAkhPdvQPc.apk) on an Android phone with Solflare, Phantom or Backpack set to devnet, and choose **Open the demo store** (or sign in with your email through Pollar).
+1. Install [the APK](https://github.com/mikemoulder/payon/releases/download/v0.1.0/payon-0.1.0.apk) on an Android phone with Solflare, Phantom or Backpack set to devnet, and choose **Open the demo store** (or sign in with your email through Pollar).
 2. Charge an amount and pay the QR from another wallet, or buy something at https://tollmark-shop.vercel.app; the sale turns paid in the app once Solana finalizes it.
 3. **Top up** and **Link your Solana wallet** run the Mobile Wallet Adapter flows. Topping up needs devnet USDC ([faucet.circle.com](https://faucet.circle.com), Solana Devnet) and a little devnet SOL.
 4. **Withdraw** opens Pollar's bank and send screens for the store.
