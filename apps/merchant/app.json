@@ -51,6 +51,17 @@
     "experiments": {
       "reactCompiler": true,
       "typedRoutes": true
+    },
+    "owner": "mikemoulder",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "bf1295da-521c-4f99-b54b-7f04075f03f5"
+      }
     }
   }
 }
