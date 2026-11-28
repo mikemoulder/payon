@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  analyticsSchema, createPaymentResultSchema, formatAsset, formatSol, formatUsdc, merchantSchema, parseUsdc, paymentViewSchema, saleLabel, workspaceSchema,
+  analyticsSchema, createPaymentResultSchema, formatAsset, formatSol, formatUsdc, devnetUsdcMint, merchantSchema, parseUsdc, paymentViewSchema, saleLabel, workspaceSchema,
   type Analytics, type Workspace,
 } from "@devpack/contracts";
 import type { Session } from "@supabase/supabase-js";
@@ -464,6 +464,109 @@ function NewCheckout({ session, refresh }: { session: Session; refresh: () => Pr
   </section>;
 }
 
+type ProbeResult = { ok: true; value: unknown } | { ok: false; error: string };
+type Probe = { offramp: ProbeResult; onramp: ProbeResult; kyc: ProbeResult; cards: ProbeResult; earn: ProbeResult };
+type RouteRow = { fiat: { currency: string; rail: string; country: string }; asset: { code: string; chain: string; identifier: string | null } };
+
+async function settle(call: () => Promise<unknown>): Promise<ProbeResult> {
+  try {
+    return { ok: true, value: await call() };
+  } catch (cause) {
+    const code = (cause as { code?: unknown })?.code;
+    const message = cause instanceof Error ? cause.message : "Request failed.";
+    return { ok: false, error: typeof code === "string" && !message.includes(code) ? `${code}: ${message}` : message };
+  }
+}
+
+function defaultCountry() {
+  if (typeof navigator === "undefined") return "US";
+  const region = navigator.language.split("-")[1];
+  return region && /^[A-Za-z]{2}$/.test(region) ? region.toUpperCase() : "US";
+}
+
+/**
+ * Read-only check of which Pollar features this app has enabled, asked with the merchant's own
+ * Pollar session: ramp routes both ways, identity-check providers for a country, card providers
+ * and Earn providers. Nothing is quoted, started or signed.
+ */
+function PollarFeatures() {
+  const { pollar } = useSolanaWallet();
+  const [country, setCountry] = useState(defaultCountry);
+  const [busy, setBusy] = useState(false);
+  const [probe, setProbe] = useState<Probe | null>(null);
+  const signedIn = pollar.verified;
+
+  async function run() {
+    setBusy(true);
+    const client = pollar.getClient();
+    const [offramp, onramp, kyc, cards, earn] = await Promise.all([
+      settle(() => client.getRampRoutes("OFFRAMP")),
+      settle(() => client.getRampRoutes("ONRAMP")),
+      settle(() => client.getKycProviders(country)),
+      settle(() => client.getCardProviders()),
+      settle(() => client.getEarnProviders()),
+    ]);
+    setProbe({ offramp, onramp, kyc, cards, earn });
+    setBusy(false);
+  }
+
+  return <section className="card" aria-labelledby="pollar-h">
+    <h2 id="pollar-h">Pollar features</h2>
+    <p className="hint">Asks Pollar what this app can offer, using your Pollar sign-in. Read-only: nothing is quoted, started or signed.</p>
+    <div className="copy-row">
+      <label className="probe-country">Country <input value={country} maxLength={2} aria-label="Country code for identity checks"
+        onChange={(event) => setCountry(event.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} /></label>
+      <button type="button" className="button secondary small" disabled={busy || !signedIn || country.length !== 2} onClick={() => void run()}>
+        {busy ? "Checking…" : "Check features"}
+      </button>
+    </div>
+    {!signedIn && <p className="hint">Sign in again with Pollar to run the check.</p>}
+    {probe && <div className="probe">
+      <ProbeRoutes title="Cash out (bank withdrawal)" result={probe.offramp} />
+      <ProbeRoutes title="Cash in (buy with bank or card)" result={probe.onramp} />
+      <ProbeList title={`Identity checks in ${country}`} result={probe.kyc} pick={(value) => (value as { providers?: unknown[] })?.providers ?? value} />
+      <ProbeList title="Card providers" result={probe.cards} />
+      <ProbeList title="Savings (Earn) providers" result={probe.earn} />
+    </div>}
+  </section>;
+}
+
+function ProbeRaw({ value }: { value: unknown }) {
+  return <details className="probe-raw"><summary>Raw answer</summary><pre className="code"><code>{JSON.stringify(value, null, 2)}</code></pre></details>;
+}
+
+function ProbeRoutes({ title, result }: { title: string; result: ProbeResult }) {
+  if (!result.ok) return <div><h3>{title}</h3><p className="notice error">{result.error}</p></div>;
+  const routes = ((result.value as { routes?: RouteRow[] })?.routes ?? []);
+  const solana = routes.filter((route) => route.asset.chain === "SOLANA");
+  return <div>
+    <h3>{title}</h3>
+    <p className="hint">{routes.length} {routes.length === 1 ? "route" : "routes"}, {solana.length} on Solana.</p>
+    {routes.length > 0 && <div className="table-wrap"><table className="doc-table">
+      <thead><tr><th>Country</th><th>Currency</th><th>Rail</th><th>Asset</th><th>Chain</th><th>Token address</th></tr></thead>
+      <tbody>{routes.map((route, index) => <tr key={index} className={route.asset.chain === "SOLANA" ? "is-solana" : undefined}>
+        <td>{route.fiat.country}</td><td>{route.fiat.currency}</td><td>{route.fiat.rail}</td><td>{route.asset.code}</td><td>{route.asset.chain}</td>
+        <td className="mono">{route.asset.identifier ? <>{short(route.asset.identifier)}{route.asset.chain === "SOLANA" && route.asset.code === "USDC" &&
+          (route.asset.identifier === devnetUsdcMint ? " · PayOn's USDC" : " · not PayOn's USDC")}</> : "—"}</td>
+      </tr>)}</tbody>
+    </table></div>}
+    <ProbeRaw value={result.value} />
+  </div>;
+}
+
+function ProbeList({ title, result, pick = (value) => value }: { title: string; result: ProbeResult; pick?: (value: unknown) => unknown }) {
+  if (!result.ok) return <div><h3>{title}</h3><p className="notice error">{result.error}</p></div>;
+  const picked = pick(result.value);
+  const items = Array.isArray(picked) ? picked : [];
+  const name = (item: unknown) => typeof item === "string" ? item
+    : String((item as { name?: unknown; id?: unknown; providerId?: unknown })?.name ?? (item as { id?: unknown })?.id ?? (item as { providerId?: unknown })?.providerId ?? "Unnamed");
+  return <div>
+    <h3>{title}</h3>
+    <p className="hint">{items.length ? items.map(name).join(", ") : "None enabled."}</p>
+    <ProbeRaw value={result.value} />
+  </div>;
+}
+
 function Developers({ session }: { session: Session }) {
   return <>
     <Head title="Developers" lead="Take payments in an online store with the checkout SDK. Your server holds the store key; the browser only sees the hosted checkout link." />
@@ -496,6 +599,7 @@ function Developers({ session }: { session: Session }) {
         <a className="text-link" href="/docs">Read the docs</a>
       </section>
     </div>
+    <PollarFeatures />
   </>;
 }
 
