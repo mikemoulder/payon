@@ -124,7 +124,7 @@ function useInBrowser() {
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const inBrowser = useInBrowser();
   if (!checkoutConfigured || !pollarKey) return <p className="notice">This deployment needs test account configuration before it can accept payments.</p>;
-  if (!inBrowser) return <p role="status">Loading sign-in…</p>;
+  if (!inBrowser) return <p role="status" className="auth-loading"><span className="spinner" aria-hidden="true" />Loading sign-in…</p>;
   return <PollarProvider client={pollarClient(pollarKey)}>{children}</PollarProvider>;
 }
 
