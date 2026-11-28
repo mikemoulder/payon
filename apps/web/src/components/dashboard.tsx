@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  analyticsSchema, createPaymentResultSchema, formatAsset, formatSol, formatUsdc, merchantSchema, parseUsdc, saleLabel, workspaceSchema,
+  analyticsSchema, createPaymentResultSchema, formatAsset, formatSol, formatUsdc, merchantSchema, parseUsdc, paymentViewSchema, saleLabel, workspaceSchema,
   type Analytics, type Workspace,
 } from "@devpack/contracts";
 import type { Session } from "@supabase/supabase-js";
@@ -16,7 +16,7 @@ type View = "overview" | "payments" | "sign" | "developers";
 type Channel = "counter" | "online" | "sign";
 type Row = {
   key: string; label: string; sub: string; channel: Channel; amount: string; asset: "USDC" | "SOL";
-  status: string; at: string | null; signature: string | null;
+  status: string; at: string | null; signature: string | null; paymentId?: string;
 };
 
 const channelName: Record<Channel, string> = { counter: "Counter", online: "Online", sign: "Store sign" };
@@ -154,6 +154,7 @@ function App({ session, workspace, analytics, error, refresh }: {
       key: payment.id, label: saleLabel(payment.channel, orderReference),
       sub: "Checkout " + payment.id.slice(0, 8), channel: payment.channel,
       amount: payment.amount, asset: "USDC", status: payment.status, at: createdAt ?? null, signature: payment.signature,
+      paymentId: payment.id,
     }));
     const deposits: Row[] = workspace.deposits.map((deposit) => ({
       key: deposit.signature + deposit.asset, label: "Store sign payment", sub: deposit.source ? "From " + short(deposit.source) : "Direct to your wallet",
@@ -182,7 +183,7 @@ function App({ session, workspace, analytics, error, refresh }: {
       <nav className="dash-mobilebar" aria-label="Dashboard">{nav}</nav>
       {error && <p role="alert" className="notice error">{error} The figures below are from the last successful refresh.</p>}
       {view === "overview" && <Overview session={session} workspace={workspace} analytics={analytics} rows={rows} review={review} refresh={refresh} openPayments={() => setView("payments")} />}
-      {view === "payments" && <Payments rows={rows} />}
+      {view === "payments" && <Payments rows={rows} session={session} refresh={refresh} />}
       {view === "sign" && <StoreSign workspace={workspace} />}
       {view === "developers" && <Developers session={session} />}
     </main>
@@ -219,7 +220,7 @@ function Overview({ session, workspace, analytics, rows, review, refresh, openPa
     <div className="grid-2">
       <section className="card" aria-labelledby="recent-h">
         <div className="card-head"><h2 id="recent-h">Recent payments</h2><button className="button secondary small" onClick={openPayments}>See all payments</button></div>
-        <Ledger rows={rows.slice(0, 6)} />
+        <Ledger rows={rows.slice(0, 6)} session={session} refresh={refresh} />
       </section>
       <NewCheckout session={session} refresh={refresh} />
     </div>
@@ -309,13 +310,42 @@ function ChannelSplit({ analytics }: { analytics: Analytics }) {
   </div>;
 }
 
-function Ledger({ rows }: { rows: Row[] }) {
+/**
+ * "Check again" on a checkout in review: PayOn re-reads the chain and applies the same exact-match
+ * rules as checkout. It can clear a review only with a matching final transfer.
+ */
+function Recheck({ paymentId, session, refresh }: { paymentId: string; session: Session; refresh: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  async function check() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = paymentViewSchema.parse(await checkoutApi(`/api/v1/merchant/payments/${paymentId}/recheck`, session, { method: "POST" }));
+      setMessage(result.status === "paid"
+        ? { text: "Verified on-chain. Marked paid.", error: false }
+        : { text: "Still needs review. The transfer on-chain does not match this checkout exactly.", error: true });
+      await refresh();
+    } catch (cause) {
+      setMessage({ text: cause instanceof Error ? cause.message : "The payment could not be checked.", error: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <span className="recheck">
+    <button type="button" className="button secondary small" disabled={busy} onClick={() => void check()}>{busy ? "Checking…" : "Check again"}</button>
+    {message && <small role="status" className={message.error ? "recheck-note is-warn" : "recheck-note"}>{message.text}</small>}
+  </span>;
+}
+
+function Ledger({ rows, session, refresh }: { rows: Row[]; session: Session; refresh: () => Promise<void> }) {
   if (!rows.length) return <p className="empty">No payments yet. Create a checkout, or scan your store sign with a devnet wallet.</p>;
   return <div className="table-wrap"><table className="ledger">
     <thead><tr><th>Sale</th><th>Status</th><th>When</th><th className="amount">Amount</th><th><span className="label">Transaction</span></th></tr></thead>
     <tbody>{rows.map((row) => <tr key={row.key}>
       <td><span className="sale"><i style={{ background: channelColor[row.channel] }} aria-hidden="true" /><span>{row.label}<small>{channelName[row.channel]} · {row.sub}</small></span></span></td>
-      <td><span className="pill" data-status={row.status}>{statusName[row.status] ?? row.status}</span></td>
+      <td><span className="pill" data-status={row.status}>{statusName[row.status] ?? row.status}</span>
+        {row.status === "review" && row.paymentId && <Recheck paymentId={row.paymentId} session={session} refresh={refresh} />}</td>
       <td className="hint" style={{ whiteSpace: "nowrap" }}>{row.at ? new Date(row.at).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Finalized"}</td>
       <td className="amount">{formatAsset(row.asset, row.amount)} {row.asset}</td>
       <td>{row.signature ? <a className="text-link" href={explorer(row.signature)} target="_blank" rel="noreferrer">{short(row.signature)} ↗</a> : <span className="hint">Not paid</span>}</td>
@@ -323,7 +353,7 @@ function Ledger({ rows }: { rows: Row[] }) {
   </table></div>;
 }
 
-function Payments({ rows }: { rows: Row[] }) {
+function Payments({ rows, session, refresh }: { rows: Row[]; session: Session; refresh: () => Promise<void> }) {
   const [filter, setFilter] = useState<"all" | Channel | "review">("all");
   const shown = rows.filter((row) => filter === "all" || (filter === "review" ? row.status === "review" : row.channel === filter));
   const filters: [typeof filter, string][] = [["all", "All"], ["counter", "Counter"], ["online", "Online"], ["sign", "Store sign"], ["review", "Needs review"]];
@@ -333,7 +363,7 @@ function Payments({ rows }: { rows: Row[] }) {
       <div className="filters" role="group" aria-label="Show">
         {filters.map(([id, name]) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{name}</button>)}
       </div>
-      <Ledger rows={shown} />
+      <Ledger rows={shown} session={session} refresh={refresh} />
     </section>
   </>;
 }

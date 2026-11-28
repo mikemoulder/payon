@@ -638,6 +638,63 @@ export async function replaceStoreKey(request: Request) {
   return { storeKey };
 }
 
+/**
+ * The merchant's "Check again" for a checkout in review. It reopens the review attempt and runs
+ * the same on-chain verification as a buyer's status check, so only chain evidence clears a
+ * review: one exact, final, attributable transfer marks it paid, and anything else (a wrong
+ * amount, a second payment, a late transfer, nothing found) returns it to review. Nothing here
+ * takes the merchant's word for a payment.
+ */
+export async function recheckReview(request: Request, paymentId: string) {
+  const user = await requireUser(request);
+  const db = database();
+  const { data: merchant, error: merchantError } = await db.from("merchants").select("id").eq("owner_id", user.id).maybeSingle();
+  if (merchantError) dbError(merchantError);
+  if (!merchant) throw new CheckoutError(404, "Set up your merchant account first.");
+  const { data: payment, error } = await db.from("payments").select("*").eq("id", paymentId).eq("merchant_id", merchant.id).maybeSingle();
+  if (error) dbError(error);
+  if (!payment) throw new CheckoutError(404, "Checkout not found.");
+  if (payment.status !== "review") return view(payment as PaymentRow);
+  const { data: attempt, error: attemptError } = await db.from("payment_attempts").select("*")
+    .eq("payment_id", paymentId).eq("status", "review").maybeSingle();
+  if (attemptError) dbError(attemptError);
+  if (!attempt) throw new CheckoutError(409, "This checkout has no payment attempt to check.");
+
+  // Reopen the attempt first: if the second write fails, a pending attempt is left for the
+  // reconciler to check, never a checkout that looks pending with nothing behind it.
+  const cutoff = new Date(Date.now() - 10_000).toISOString();
+  const { data: reopened, error: reopenError } = await db.from("payment_attempts")
+    .update({ status: "reserved", checked_at: new Date().toISOString() }).eq("id", attempt.id).eq("status", "review")
+    .or(`checked_at.is.null,checked_at.lt.${cutoff}`).select("id");
+  if (reopenError) dbError(reopenError);
+  if (!reopened?.length) throw new CheckoutError(429, "This payment was checked moments ago. Try again in a few seconds.");
+  const { data: confirming, error: confirmingError } = await db.from("payments")
+    .update({ status: "confirming" }).eq("id", paymentId).eq("status", "review").select("id");
+  if (confirmingError || !confirming?.length) {
+    await db.from("payment_attempts").update({ status: "review" }).eq("id", attempt.id).eq("status", "reserved");
+    if (confirmingError) dbError(confirmingError);
+    return readPaymentView(db, paymentId);
+  }
+
+  const backToReview = async () => {
+    const { data, error: reviewError } = await db.rpc("review_checkout", { p_attempt: attempt.id });
+    if (reviewError || !data) dbError(reviewError);
+    return view(data as PaymentRow);
+  };
+  try {
+    return (await verifyReserved(db, rpc(), attempt as AttemptRow)) ?? await backToReview();
+  } catch (cause) {
+    await backToReview();
+    throw cause;
+  }
+}
+
+async function readPaymentView(db: ReturnType<typeof database>, paymentId: string) {
+  const { data, error } = await db.from("payments").select("*").eq("id", paymentId).single();
+  if (error) dbError(error);
+  return view(data as PaymentRow);
+}
+
 export async function activity(request: Request) {
   const user = await requireUser(request);
   const db = database();
