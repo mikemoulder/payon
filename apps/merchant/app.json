@@ -1,11 +1,11 @@
 {
   "expo": {
     "name": "PayOn",
-    "slug": "merchant",
+    "slug": "payon",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "merchant",
+    "scheme": "payon",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true
