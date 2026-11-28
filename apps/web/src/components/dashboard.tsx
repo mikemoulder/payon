@@ -4,6 +4,7 @@ import {
   analyticsSchema, createPaymentResultSchema, formatAsset, formatSol, formatUsdc, devnetUsdcMint, merchantSchema, parseUsdc, paymentViewSchema, saleLabel, workspaceSchema,
   type Analytics, type Workspace,
 } from "@devpack/contracts";
+import { rampOrderReceive, type RampOrder } from "@pollar/core";
 import type { Session } from "@supabase/supabase-js";
 import Link from "next/link";
 import QRCode from "qrcode";
@@ -12,7 +13,7 @@ import { z } from "zod";
 import { checkoutApi, SignIn, signOut, useSolanaWallet, useVerifiedSession, WalletProvider } from "./auth";
 import { ThemeToggle } from "./theme-toggle";
 
-type View = "overview" | "payments" | "sign" | "developers";
+type View = "overview" | "payments" | "withdraw" | "sign" | "developers";
 type Channel = "counter" | "online" | "sign";
 type Row = {
   key: string; label: string; sub: string; channel: Channel; amount: string; asset: "USDC" | "SOL";
@@ -138,10 +139,11 @@ function Setup({ session, onCreated }: { session: Session; onCreated: () => Prom
 const icons: Record<View, React.ReactNode> = {
   overview: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 16V9m5 7V4m5 12v-6m4 6H2" strokeLinecap="round" /></svg>,
   payments: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="4" width="14" height="12" rx="2" /><path d="M3 8h14M7 12h3" strokeLinecap="round" /></svg>,
+  withdraw: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M4 15.5h12" strokeLinecap="round" strokeLinejoin="round" /></svg>,
   sign: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 3h5v5H3zM12 3h5v5h-5zM3 12h5v5H3zM12 12h2v2h-2zM16 16h1v1h-1z" /></svg>,
   developers: <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m7 6-4 4 4 4m6-8 4 4-4 4" strokeLinecap="round" strokeLinejoin="round" /></svg>,
 };
-const viewName: Record<View, string> = { overview: "Overview", payments: "Payments", sign: "Store sign", developers: "Developers" };
+const viewName: Record<View, string> = { overview: "Overview", payments: "Payments", withdraw: "Withdraw", sign: "Store sign", developers: "Developers" };
 
 function App({ session, workspace, analytics, error, refresh }: {
   session: Session; workspace: Workspace; analytics: Analytics | null; error: string; refresh: () => Promise<void>;
@@ -182,8 +184,9 @@ function App({ session, workspace, analytics, error, refresh }: {
     <main className="dash-main">
       <nav className="dash-mobilebar" aria-label="Dashboard">{nav}</nav>
       {error && <p role="alert" className="notice error">{error} The figures below are from the last successful refresh.</p>}
-      {view === "overview" && <Overview session={session} workspace={workspace} analytics={analytics} rows={rows} review={review} refresh={refresh} openPayments={() => setView("payments")} />}
+      {view === "overview" && <Overview session={session} workspace={workspace} analytics={analytics} rows={rows} review={review} refresh={refresh} openPayments={() => setView("payments")} openWithdraw={() => setView("withdraw")} />}
       {view === "payments" && <Payments rows={rows} session={session} refresh={refresh} />}
+      {view === "withdraw" && <WithdrawView workspace={workspace} refresh={refresh} />}
       {view === "sign" && <StoreSign workspace={workspace} />}
       {view === "developers" && <Developers session={session} />}
     </main>
@@ -194,17 +197,15 @@ function Head({ title, lead, children }: { title: string; lead: string; children
   return <header className="dash-head"><div><h1>{title}</h1><p>{lead}</p></div>{children}</header>;
 }
 
-function Overview({ session, workspace, analytics, rows, review, refresh, openPayments }: {
+function Overview({ session, workspace, analytics, rows, review, refresh, openPayments, openWithdraw }: {
   session: Session; workspace: Workspace; analytics: Analytics | null; rows: Row[]; review: number;
-  refresh: () => Promise<void>; openPayments: () => void;
+  refresh: () => Promise<void>; openPayments: () => void; openWithdraw: () => void;
 }) {
   const sales = analytics ? analytics.counts.paid + analytics.counts.deposits : null;
-  const [withdrawing, setWithdrawing] = useState(false);
   return <>
     <Head title="Overview" lead="Verified payments to your store over the last 30 days. Every figure comes from a finalized Solana transaction.">
-      <button type="button" className="button primary" aria-expanded={withdrawing} onClick={() => setWithdrawing((open) => !open)}>Withdraw</button>
+      <button type="button" className="button primary" onClick={openWithdraw}>Withdraw</button>
     </Head>
-    {withdrawing && <Withdraw workspace={workspace} refresh={refresh} onClose={() => setWithdrawing(false)} />}
     <section className="grid-kpi" aria-label="Key figures">
       <Kpi label="Available USDC" value={workspace.usdcBalance === null ? "Unavailable" : formatUsdc(workspace.usdcBalance)} unit={workspace.usdcBalance === null ? "" : "USDC"} sub="In your settlement wallet" />
       <Kpi label="SOL balance" value={workspace.solBalance === null ? "Unavailable" : formatSol(workspace.solBalance)} unit={workspace.solBalance === null ? "" : "SOL"} sub="Kept as SOL, not converted" />
@@ -468,6 +469,76 @@ function NewCheckout({ session, refresh }: { session: Session; refresh: () => Pr
   </section>;
 }
 
+const withdrawalState: Record<string, { label: string; pill: string }> = {
+  created: { label: "Started", pill: "open" }, awaiting_payment: { label: "Waiting for you", pill: "confirming" },
+  processing: { label: "Processing", pill: "confirming" }, settling_onchain: { label: "Settling", pill: "confirming" },
+  completed: { label: "Paid out", pill: "paid" }, failed: { label: "Failed", pill: "review" }, refunded: { label: "Refunded", pill: "expired" },
+};
+
+/**
+ * Bank withdrawals, read from Pollar's sell orders for the signed-in Pollar user. Pollar owns the
+ * order and its payout status; PayOn stores none of it. "Paid out" is shown only when Pollar
+ * reports the order completed, never when the USDC has merely left the wallet.
+ */
+function Withdrawals({ settlement }: { settlement: string }) {
+  const { pollar, address } = useSolanaWallet();
+  const [orders, setOrders] = useState<RampOrder[] | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const ownWallet = address === settlement;
+
+  const load = useCallback(async (after?: string) => {
+    setBusy(true);
+    setError("");
+    try {
+      const page = await pollar.getClient().listRampOrders({ limit: 20, ...(after ? { cursor: after } : {}) });
+      const sells = page.orders.filter((order) => order.direction === "OFFRAMP") as RampOrder[];
+      setOrders((previous) => after && previous ? [...previous, ...sells] : sells);
+      setCursor(page.nextCursor);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Pollar did not answer.");
+    } finally {
+      setBusy(false);
+    }
+  }, [pollar]);
+
+  useEffect(() => { if (ownWallet) void load(); }, [ownWallet, load]);
+
+  return <section className="card" aria-labelledby="withdrawals-h">
+    <div className="card-head">
+      <h2 id="withdrawals-h">Bank withdrawals</h2>
+      {ownWallet && <button type="button" className="button secondary small" disabled={busy} onClick={() => void load()}>{busy ? "Loading…" : "Refresh"}</button>}
+    </div>
+    {!ownWallet ? <p className="hint">Sign in with the store's Pollar account to see its withdrawals.</p>
+      : error ? <p role="alert" className="notice error">{error}</p>
+      : orders === null ? <p className="hint">Loading withdrawals from Pollar…</p>
+      : orders.length === 0 ? <p className="empty">No bank withdrawals yet. Use Withdraw on the overview to send USDC to your bank.</p>
+      : <div className="table-wrap"><table className="ledger">
+        <thead><tr><th>Withdrawal</th><th>Status</th><th>When</th><th className="amount">Sent</th><th className="amount">Payout</th><th><span className="label">Transaction</span></th></tr></thead>
+        <tbody>{orders.map((order) => {
+          const first = order.legs[0];
+          const last = order.legs[order.legs.length - 1];
+          const bank = last?.to.kind === "fiat" ? last.to : null;
+          const sent = first?.from.kind === "asset" ? `${first.amountInActual ?? first.amountInPlanned} ${first.from.code}` : "—";
+          const payout = rampOrderReceive(order);
+          const state = withdrawalState[order.state] ?? { label: order.state, pill: "open" };
+          const tx = order.legs.find((leg) => leg.onchainTxHash && leg.from.kind === "asset" && leg.from.chain === "SOLANA")?.onchainTxHash;
+          return <tr key={order.id}>
+            <td><span className="sale"><span>{bank ? `${countryName(bank.country)} · ${railName(bank.rail)}` : "Bank withdrawal"}<small>Order {order.id.slice(0, 8)}</small></span></span></td>
+            <td><span className="pill" data-status={state.pill}>{state.label}</span></td>
+            <td className="hint" style={{ whiteSpace: "nowrap" }}>{new Date(order.createdAt).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</td>
+            <td className="amount">{sent}</td>
+            <td className="amount">{payout ? `${payout.estimated ? "≈ " : ""}${payout.amount} ${payout.unit}` : "—"}</td>
+            <td>{tx ? <a className="text-link" href={explorer(tx)} target="_blank" rel="noreferrer">{short(tx)} ↗</a> : <span className="hint">Not sent</span>}</td>
+          </tr>;
+        })}</tbody>
+      </table></div>}
+    {ownWallet && cursor && <div><button type="button" className="button secondary small" disabled={busy} onClick={() => void load(cursor)}>Show older</button></div>}
+    {ownWallet && <p className="hint">On Pollar's test environment the bank payout is simulated. Withdrawals to an address are ordinary Solana transfers and are not listed here.</p>}
+  </section>;
+}
+
 type WithdrawMode = "bank" | "address";
 type SolanaRoute = { country: string; currency: string; rail: string; token: string | null };
 
@@ -478,7 +549,15 @@ type SolanaRoute = { country: string; currency: string; rail: string; token: str
  * Pollar wallet is this store's settlement wallet, so funds can only leave the wallet the
  * dashboard reports.
  */
-function Withdraw({ workspace, refresh, onClose }: { workspace: Workspace; refresh: () => Promise<void>; onClose: () => void }) {
+function WithdrawView({ workspace, refresh }: { workspace: Workspace; refresh: () => Promise<void> }) {
+  return <>
+    <Head title="Withdraw" lead="Move money out of your settlement wallet: to your bank through Pollar, or to another Solana address." />
+    <Withdraw workspace={workspace} refresh={refresh} />
+    <Withdrawals settlement={workspace.merchant!.recipient} />
+  </>;
+}
+
+function Withdraw({ workspace, refresh }: { workspace: Workspace; refresh: () => Promise<void> }) {
   const { pollar, address } = useSolanaWallet();
   const [mode, setMode] = useState<WithdrawMode>("bank");
   const [routes, setRoutes] = useState<SolanaRoute[] | null>(null);
@@ -510,10 +589,7 @@ function Withdraw({ workspace, refresh, onClose }: { workspace: Workspace; refre
   const usdc = workspace.usdcBalance === null ? "unavailable" : formatUsdc(workspace.usdcBalance) + " USDC";
   const sol = workspace.solBalance === null ? "unavailable" : formatSol(workspace.solBalance) + " SOL";
   return <section className="card withdraw" aria-labelledby="withdraw-h">
-    <div className="card-head">
-      <h2 id="withdraw-h">Withdraw</h2>
-      <button type="button" className="button secondary small" onClick={onClose}>Close</button>
-    </div>
+    <h2 id="withdraw-h">New withdrawal</h2>
     <p className="hint">Available: {usdc} and {sol} in your settlement wallet <code>{short(settlement)}</code>.</p>
     <div className="filters" role="group" aria-label="Withdraw to">
       <button type="button" aria-pressed={mode === "bank"} onClick={() => setMode("bank")}>To bank</button>
