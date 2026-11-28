@@ -18,12 +18,22 @@ export const supabase = url && key && origin ? createClient(url, key, {
   },
 }) : null
 
+/** Network failures (no signal, DNS, timeouts) in plain words instead of the platform's exception text. */
+export const offlineMessage = 'No internet connection. Check your mobile data or Wi-Fi, then try again.'
+export function isNetworkFailure(cause: unknown) {
+  const text = cause instanceof Error ? cause.message : String(cause)
+  return /UnknownHost|Unable to resolve host|Network request failed|fetch failed|Failed to fetch|timed? ?out|ECONN|ENOTFOUND|SocketTimeout|ConnectException/i.test(text)
+}
+async function request(url: string, init?: RequestInit) {
+  try { return await fetch(url, init) } catch (cause) { throw new Error(isNetworkFailure(cause) ? offlineMessage : 'Could not reach PayOn. Try again.') }
+}
+
 export async function merchantApi(path: string, session: Session, options?: RequestInit): Promise<unknown> {
   if (!origin) throw new Error('Merchant API has not been configured.')
   const headers = new Headers(options?.headers)
   headers.set('Authorization', 'Bearer ' + session.access_token)
   if (options?.body) headers.set('Content-Type', 'application/json')
-  const response = await fetch(origin + path, { ...options, headers })
+  const response = await request(origin + path, { ...options, headers })
   const body = await response.json().catch(() => ({}))
   if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Request failed.')
   return body
@@ -32,7 +42,7 @@ export async function merchantApi(path: string, session: Session, options?: Requ
 /** Exchanges a verified Pollar token (or the shared demo store) for a PayOn session on this device. */
 export async function startSession(path: '/api/v1/auth/pollar' | '/api/v1/auth/demo', token?: string) {
   if (!origin || !supabase) throw new Error('This build has no PayOn server configured.')
-  const response = await fetch(origin + path, {
+  const response = await request(origin + path, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: token ? JSON.stringify({ token }) : undefined,
   })
   const data = await response.json().catch(() => ({}))
