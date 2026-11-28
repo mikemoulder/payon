@@ -100,6 +100,8 @@ export const workspaceSchema = z.object({
   solBalance: z.string().regex(/^[0-9]+$/).nullable().default(null),
   activity: activitySchema,
   deposits: z.array(depositSchema).default([]),
+  /** The shared demo store, open to anyone: its key, wallet and withdrawals are locked. */
+  demo: z.boolean().default(false),
 });
 
 export type Workspace = z.infer<typeof workspaceSchema>;

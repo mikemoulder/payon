@@ -216,6 +216,38 @@ export function SignIn() {
   </form>;
 }
 
+/** Whether this deployment offers the shared demo store on its sign-in page. */
+export const demoStore = process.env.NEXT_PUBLIC_DEMO_STORE === "true";
+const demoShop = process.env.NEXT_PUBLIC_DEMO_SHOP_URL;
+
+/**
+ * "Open the demo store": the server starts a session for the shared Tollmark merchant, so a
+ * visitor sees a working store without an email code. No Pollar wallet comes with it.
+ */
+export function DemoSignIn() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function open() {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/v1/auth/demo", { method: "POST", cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "The demo store could not be opened.");
+      const result = await getBrowserClient().auth.setSession({ access_token: data.accessToken, refresh_token: data.refreshToken });
+      if (result.error) throw result.error;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The demo store could not be opened.");
+      setBusy(false);
+    }
+  }
+  return <div className="form-stack">
+    <button type="button" className="button secondary" disabled={busy} onClick={() => void open()}>{busy ? "Opening the demo store…" : "Open the demo store"}</button>
+    <p className="hint">Tollmark, a demo clothing store with real devnet orders. Anyone can use it; no email needed.{demoShop && <> <a className="text-link" href={demoShop} target="_blank" rel="noreferrer">Visit the Tollmark shop</a></>}</p>
+    {error && <p role="alert" className="notice error">{error}</p>}
+  </div>;
+}
+
 /** Ends both sessions so the next person on this device starts clean. */
 export async function signOut(pollar: ReturnType<typeof usePollar>) {
   await getBrowserClient().auth.signOut();

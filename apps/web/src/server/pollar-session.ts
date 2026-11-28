@@ -57,15 +57,21 @@ export async function pollarSession(input: unknown) {
   if (!parsed.success) throw new CheckoutError(400, "The Pollar sign-in is invalid.");
   const { email, pollarUserId } = await verifiedPollarEmail(parsed.data.token);
 
-  const url = env("NEXT_PUBLIC_SUPABASE_URL");
-  const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
-  const admin = createClient(url, env("SUPABASE_SECRET_KEY"), options);
-
+  const admin = adminClient();
   const created = await admin.auth.admin.createUser({ email, email_confirm: true, app_metadata: { pollar_user_id: pollarUserId } });
   if (created.error && created.error.code !== "email_exists") {
     throw new CheckoutError(503, "Your PayOn account could not be prepared. Try again.");
   }
+  return sessionForEmail(email);
+}
 
+const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
+const adminClient = () => createClient(env("NEXT_PUBLIC_SUPABASE_URL"), env("SUPABASE_SECRET_KEY"), options);
+
+/** Redeems a one-time sign-in token for an existing, confirmed user on the server, so no email is sent. */
+async function sessionForEmail(email: string) {
+  const url = env("NEXT_PUBLIC_SUPABASE_URL");
+  const admin = adminClient();
   const link = await admin.auth.admin.generateLink({ type: "magiclink", email });
   const tokenHash = link.data?.properties?.hashed_token;
   if (link.error || !tokenHash) throw new CheckoutError(503, "Your PayOn session could not be started. Try again.");
@@ -76,4 +82,21 @@ export async function pollarSession(input: unknown) {
     throw new CheckoutError(503, "Your PayOn session could not be started. Try again.");
   }
   return { accessToken: data.session.access_token, refreshToken: data.session.refresh_token, email };
+}
+
+/** The shared demo store's account, when this deployment has one (`DEMO_MERCHANT_EMAIL`). */
+export function demoEmail() {
+  const email = process.env.DEMO_MERCHANT_EMAIL?.trim().toLowerCase();
+  return email && emailSchema.safeParse(email).success ? email : null;
+}
+
+/**
+ * "Open the demo store": a session for the one shared demo merchant, so a judge or visitor sees a
+ * working store without an email code. The account has no Pollar wallet, so nothing can be
+ * withdrawn, and the server refuses its store-key and wallet changes (`refuseDemo`).
+ */
+export async function demoSession() {
+  const email = demoEmail();
+  if (!email) throw new CheckoutError(404, "This deployment has no demo store.");
+  return sessionForEmail(email);
 }

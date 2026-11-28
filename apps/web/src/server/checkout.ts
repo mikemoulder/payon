@@ -69,6 +69,17 @@ export function id(value: string) {
   return parsed.data;
 }
 
+/** The shared demo store is open to anyone, so the changes that would break it for the next visitor are refused. */
+function refuseDemo(user: { email: string }, what: string) {
+  const demo = process.env.DEMO_MERCHANT_EMAIL?.trim().toLowerCase();
+  if (demo && user.email === demo) throw new CheckoutError(403, `The demo store is shared with every visitor, so ${what} is turned off here.`);
+}
+
+const isDemo = (user: { email: string }) => {
+  const demo = process.env.DEMO_MERCHANT_EMAIL?.trim().toLowerCase();
+  return Boolean(demo && user.email === demo);
+};
+
 async function requireUser(request: Request) {
   const bearer = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
   if (!bearer) throw new CheckoutError(401, "Sign in to continue.");
@@ -613,6 +624,7 @@ export async function createMerchant(request: Request, input: unknown) {
   }).safeParse(input);
   if (!parsed.success) throw new CheckoutError(400, "Enter a merchant name and a valid store slug.");
   const user = await requireUser(request);
+  refuseDemo(user, "creating a store");
   const wallet = await pollarWallet(user.email, expectedAddress(parsed.data.wallet));
   const storeKey = "store_" + randomBytes(32).toString("base64url");
   const { data, error } = await database().from("merchants").insert({
@@ -629,6 +641,8 @@ export async function createMerchant(request: Request, input: unknown) {
  */
 export async function replaceStoreKey(request: Request) {
   const user = await requireUser(request);
+  // The demo store's key is the one the Tollmark demo shop runs on.
+  refuseDemo(user, "replacing the store key");
   const storeKey = "store_" + randomBytes(32).toString("base64url");
   const { data, error } = await database().from("merchants")
     .update({ store_key_hash: createHash("sha256").update(storeKey).digest("hex") })
@@ -701,7 +715,7 @@ export async function activity(request: Request) {
   const { data: merchant, error: merchantError } = await db.from("merchants").select("id, name, slug, recipient")
     .eq("owner_id", user.id).maybeSingle();
   if (merchantError) dbError(merchantError);
-  if (!merchant) return { merchant: null, linkedWallet: null, usdcBalance: null, solBalance: null, activity: [], deposits: [] };
+  if (!merchant) return { merchant: null, linkedWallet: null, usdcBalance: null, solBalance: null, activity: [], deposits: [], demo: false };
   const [{ data: rows, error }, { data: link, error: linkError }, usdcBalance, solBalance, deposits] = await Promise.all([
     db.from("payments").select("*").eq("merchant_id", merchant.id)
       .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(30),
@@ -716,7 +730,7 @@ export async function activity(request: Request) {
   ]);
   if (error) dbError(error);
   if (linkError) dbError(linkError);
-  return { merchant, linkedWallet: link?.address ?? null, usdcBalance, solBalance, deposits,
+  return { merchant, linkedWallet: link?.address ?? null, usdcBalance, solBalance, deposits, demo: isDemo(user),
     activity: (rows as PaymentRow[]).map((row) => ({
       payment: view(row), orderReference: row.order_reference, note: null,
       createdAt: row.created_at ? new Date(row.created_at).toISOString() : undefined,
@@ -816,6 +830,7 @@ export async function walletLink(request: Request, input: unknown) {
     z.strictObject({ action: z.literal("verify"), challenge: checkoutIdSchema, signature: z.string().regex(/^[a-zA-Z0-9+/]{86}==$/) }),
   ]).safeParse(input);
   if (!parsed.success || request.headers.has("x-store-key")) throw new CheckoutError(400, "Wallet proof is invalid.");
+  refuseDemo(await requireUser(request), "linking a wallet");
   const merchant = await merchantForRequest(request);
   const db = database();
   const details = parsed.data;

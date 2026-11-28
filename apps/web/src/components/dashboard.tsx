@@ -10,7 +10,7 @@ import Link from "next/link";
 import QRCode from "qrcode";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
-import { checkoutApi, SignIn, signOut, useSolanaWallet, useVerifiedSession, WalletProvider } from "./auth";
+import { checkoutApi, DemoSignIn, demoStore, SignIn, signOut, useSolanaWallet, useVerifiedSession, WalletProvider } from "./auth";
 import { ThemeToggle } from "./theme-toggle";
 
 type View = "overview" | "payments" | "withdraw" | "sign" | "developers";
@@ -64,13 +64,41 @@ function DashboardGate() {
   }, [refresh]);
 
   if (session === undefined) return <Gate><p role="status" className="hint">Checking your session…</p></Gate>;
-  if (!session) return <Gate title="Sign in to PayOn" lead="Your store, its payments and its sign, in one place."><SignIn /></Gate>;
+  if (!session) return <SignInPage />;
   if (!workspace) return <Gate title="Loading your store">
     {error ? <><p role="alert" className="notice error">{error}</p><button className="button secondary" onClick={() => void refresh()}>Try again</button></>
       : <p role="status" className="hint">Reading payments from your store…</p>}
   </Gate>;
   if (!workspace.merchant) return <Setup session={session} onCreated={refresh} />;
   return <App session={session} workspace={workspace} analytics={analytics} error={error} refresh={refresh} />;
+}
+
+/**
+ * The sign-in page: the photograph on one half, the form on the other (one column on a phone).
+ * Merchants sign in with Pollar; anyone may open the shared demo store instead.
+ */
+function SignInPage() {
+  return <main className="auth">
+    <aside className="auth__visual">
+      <img src="/img/counter-1280.jpg" srcSet="/img/counter-500.jpg 500w, /img/counter-1280.jpg 1280w" sizes="50vw" width={1280} height={1707}
+        alt="A long café bar with bottles on high shelves and people at the counter" />
+      <div className="auth__claim">
+        <p>Counter, online and agent payments in USDC, each one checked on Solana before it shows as paid.</p>
+        <a className="auth__credit" href="https://commons.wikimedia.org/wiki/File:Bar_bij_het_Jaarbeursplein_Urecht.jpg" target="_blank" rel="noreferrer">Photograph: Smiley.toerist, CC BY-SA 4.0</a>
+      </div>
+    </aside>
+    <section className="auth__panel">
+      <div className="gate-brand"><Link href="/" className="wordmark">PayOn</Link><span className="sitebar__end"><span className="env-chip"><i aria-hidden="true" /> Solana devnet</span><ThemeToggle /></span></div>
+      <div className="auth__form">
+        <div style={{ display: "grid", gap: 8 }}><h1>Sign in to PayOn</h1><p className="hint">Your store, its payments and its sign, in one place.</p></div>
+        <SignIn />
+        {demoStore && <>
+          <div className="auth__or" role="separator"><span>or</span></div>
+          <DemoSignIn />
+        </>}
+      </div>
+    </section>
+  </main>;
 }
 
 function Gate({ title, lead, children }: { title?: string; lead?: string; children: React.ReactNode }) {
@@ -182,13 +210,14 @@ function App({ session, workspace, analytics, error, refresh }: {
       </div>
     </aside>
     <main className="dash-main">
+      {workspace.demo && <p className="notice demo-note">You are in Tollmark, the shared demo store: anyone can open it, so withdrawals, the store key and wallet changes are turned off.</p>}
       <nav className="dash-mobilebar" aria-label="Dashboard">{nav}</nav>
       {error && <p role="alert" className="notice error">{error} The figures below are from the last successful refresh.</p>}
       {view === "overview" && <Overview session={session} workspace={workspace} analytics={analytics} rows={rows} review={review} refresh={refresh} openPayments={() => setView("payments")} openWithdraw={() => setView("withdraw")} />}
       {view === "payments" && <Payments rows={rows} session={session} refresh={refresh} />}
       {view === "withdraw" && <WithdrawView workspace={workspace} refresh={refresh} />}
       {view === "sign" && <StoreSign workspace={workspace} />}
-      {view === "developers" && <Developers session={session} />}
+      {view === "developers" && <Developers session={session} demo={workspace.demo} />}
     </main>
   </div>;
 }
@@ -595,7 +624,8 @@ function Withdraw({ workspace, refresh }: { workspace: Workspace; refresh: () =>
       <button type="button" aria-pressed={mode === "bank"} onClick={() => setMode("bank")}>To bank</button>
       <button type="button" aria-pressed={mode === "address"} onClick={() => setMode("address")}>To address</button>
     </div>
-    {!ownWallet ? <p role="alert" className="notice error">
+    {workspace.demo ? <p className="notice">The demo store has no Pollar account, so nothing can be withdrawn from it. Sign in with your own store to withdraw.</p>
+    : !ownWallet ? <p role="alert" className="notice error">
       {address ? `You are signed in to Pollar with ${short(address)}, which is not this store's settlement wallet. ` : "Your Pollar wallet is not ready. "}
       Sign in with the store's Pollar account to withdraw.
     </p> : mode === "bank" ? <div className="form-stack">
@@ -727,7 +757,7 @@ function ProbeList({ title, result, pick = (value) => value }: { title: string; 
   </div>;
 }
 
-function Developers({ session }: { session: Session }) {
+function Developers({ session, demo }: { session: Session; demo: boolean }) {
   return <>
     <Head title="Developers" lead="Take payments in an online store with the checkout SDK. Your server holds the store key; the browser only sees the hosted checkout link." />
     <div className="grid-2">
@@ -753,7 +783,7 @@ function Developers({ session }: { session: Session }) {
       <section className="card" aria-labelledby="keys-h">
         <h2 id="keys-h">Store key</h2>
         <p className="hint">The key was shown once when the store was created. Keep it on your server only; it can create checkouts for this store.</p>
-        <StoreKey session={session} />
+        {demo ? <p className="hint">The demo store's key runs the Tollmark demo shop, so it cannot be replaced here.</p> : <StoreKey session={session} />}
         <h2 style={{ marginTop: 8 }}>AI agents</h2>
         <p className="hint">Agents that sell a service connect to the MCP server at <code>/mcp</code> with this key. They create a checkout for each job and deliver once PayOn reports it paid. Prices come from the services set for your store.</p>
         <a className="text-link" href="/docs">Read the docs</a>
