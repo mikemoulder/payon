@@ -326,11 +326,34 @@ export async function reserve(request: Request, paymentId: string, input: unknow
   const connection = rpc();
   const [slot, genesis] = await Promise.all([connection.getSlot("finalized"), connection.getGenesisHash()]);
   if (genesis !== devnetGenesis) throw new CheckoutError(503, "The Solana RPC must target devnet.");
-  const { data, error } = await database().rpc("reserve_checkout", {
-    p_payment: paymentId, p_user: user.id, p_payer: payer, p_issued_slot: slot,
-  });
+  const db = database();
+  const attemptReservation = () => db.rpc("reserve_checkout", { p_payment: paymentId, p_user: user.id, p_payer: payer, p_issued_slot: slot });
+  let { data, error } = await attemptReservation();
+  // The same wallet still holds an unresolved attempt for this store and amount. If that
+  // attempt's checkout is past its expiry with nothing sent, settle or release it, then retry once.
+  if (error?.code === "23505" && await releaseBlockingAttempt(db, connection, paymentId, payer)) ({ data, error } = await attemptReservation());
+  if (error?.code === "23505") {
+    throw new CheckoutError(409, "This wallet has an unfinished payment of the same amount to this store. Finish it, or pay again a few minutes after that checkout expires.");
+  }
   if (error || !data) dbError(error);
   return { payer, recipient: data.recipient, amount: String(data.base_units), mint: devnetUsdcMint };
+}
+
+/** Re-checks the reserved Pollar attempt that blocks this payer, store and amount; true if it no longer blocks. */
+async function releaseBlockingAttempt(db: ReturnType<typeof database>, connection: Connection, paymentId: string, payer: string) {
+  const { data: payment, error } = await db.from("payments").select("recipient, base_units").eq("id", paymentId).maybeSingle();
+  if (error || !payment) return false;
+  const { data: blocking, error: blockingError } = await db.from("payment_attempts").select("*")
+    .eq("method", "pollar").eq("status", "reserved").eq("payer", payer)
+    .eq("recipient", payment.recipient).eq("base_units", payment.base_units).maybeSingle();
+  if (blockingError || !blocking || blocking.payment_id === paymentId) return false;
+  try {
+    const after = await verifyReserved(db, connection, blocking as AttemptRow);
+    return after !== null && after.status !== "confirming";
+  } catch (cause) {
+    console.error("Blocking attempt check failed", cause instanceof Error ? cause.name : "UnknownError");
+    return false;
+  }
 }
 
 export async function verify(request: Request, paymentId: string, input: unknown) {
@@ -355,9 +378,29 @@ export async function verify(request: Request, paymentId: string, input: unknown
 }
 
 type AttemptRow = {
-  id: string; method: "pollar" | "solana_pay"; payer: string | null; reference: string | null;
+  id: string; payment_id: string; method: "pollar" | "solana_pay"; payer: string | null; reference: string | null;
   recipient: string; base_units: string | number; issued_slot: string | number; observed_signature: string | null;
 };
+
+/** How long after a checkout expires before its unpaid Pollar attempt may be abandoned. Mirrors the SQL. */
+const abandonGraceMs = 2 * 60_000;
+const abandonSearchLimit = 100;
+const abandonParseLimit = 24;
+
+async function pastAbandonGrace(db: ReturnType<typeof database>, attempt: AttemptRow) {
+  if (attempt.method !== "pollar") return false;
+  const { data, error } = await db.from("payments").select("status, expires_at").eq("id", attempt.payment_id).maybeSingle();
+  if (error) dbError(error);
+  return data?.status === "confirming" && Date.parse(data.expires_at) <= Date.now() - abandonGraceMs;
+}
+
+async function abandon(db: ReturnType<typeof database>, attempt: AttemptRow) {
+  const { data, error } = await db.rpc("abandon_checkout_attempt", { p_attempt: attempt.id });
+  // Before migration 0005 is applied the function does not exist: keep the attempt reserved.
+  if (error?.code === "PGRST202") return null;
+  if (error || !data) dbError(error);
+  return view(data as PaymentRow);
+}
 
 async function verifyReserved(db: ReturnType<typeof database>, connection: Connection, attempt: AttemptRow, givenSignature?: string) {
   if (attempt.method === "solana_pay") return verifyReference(db, connection, attempt);
@@ -366,11 +409,19 @@ async function verifyReserved(db: ReturnType<typeof database>, connection: Conne
   const candidates = new Set<string>();
   const observed = givenSignature ?? attempt.observed_signature;
   if (observed) candidates.add(observed);
+  // An attempt whose checkout expired with nothing sent may be abandoned, but only after a
+  // search that provably covers every finalized transaction the payer made since it.
+  const mayAbandon = !givenSignature && !attempt.observed_signature && await pastAbandonGrace(db, attempt);
+  let searchedAll = false;
   if (!givenSignature) {
-    const history = await connection.getSignaturesForAddress(new PublicKey(attempt.payer), { limit: 16 }, "finalized");
-    for (const entry of history) if (!entry.err && entry.slot > Number(attempt.issued_slot)) candidates.add(entry.signature);
+    const limit = mayAbandon ? abandonSearchLimit : 16;
+    const history = await connection.getSignaturesForAddress(new PublicKey(attempt.payer), { limit }, "finalized");
+    const since = history.filter((entry) => entry.slot > Number(attempt.issued_slot));
+    for (const entry of since) if (!entry.err) candidates.add(entry.signature);
+    searchedAll = mayAbandon && (history.length < limit || since.length < history.length) && candidates.size <= abandonParseLimit;
+    if (!searchedAll && candidates.size > 16) for (const signature of [...candidates].slice(16)) candidates.delete(signature);
   }
-  if (!candidates.size) return null;
+  if (!candidates.size) return searchedAll ? abandon(db, attempt) : null;
 
   const signatures = [...candidates];
   const transactions = await parsedTransactions(connection, signatures);
@@ -388,7 +439,8 @@ async function verifyReserved(db: ReturnType<typeof database>, connection: Conne
   }
   if (!matches.length) {
     if (givenSignature && transactions[0]) throw new CheckoutError(422, "This transfer does not match the checkout.");
-    return null;
+    // Every candidate was fetched (a missing one would leave a null and stop the release).
+    return searchedAll && transactions.every(Boolean) ? abandon(db, attempt) : null;
   }
   const { tx, signature } = matches[0];
   const { data, error: updateError } = await db.rpc("confirm_checkout", {
