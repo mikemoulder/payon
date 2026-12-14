@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { currencies, localPrice, type Currency } from "@/lib/money";
 import { byId, type Product } from "./catalog";
@@ -9,10 +9,10 @@ export type Line = z.infer<typeof lineSchema>[number];
 const codes = currencies.map((c) => c.code) as [Currency, ...Currency[]];
 
 /**
- * An order is its own link: what was bought, the total and PayOn's checkout, signed by the shop. Nobody can edit
- * it, there is no database to keep, and whether it is paid is always read from the chain.
+ * An order is its own link: its number, what was bought, the total and its PayOn sale, signed by the shop. Nobody
+ * can edit it and the shop keeps no database. Whether it is paid is always read from PayOn, which reads the chain.
  */
-const orderSchema = z.object({ lines: lineSchema, currency: z.enum(codes), total: z.number().int().positive(), network: z.enum(["mainnet", "devnet"]), checkout: z.string(), at: z.number() });
+const orderSchema = z.object({ number: z.uuid(), lines: lineSchema, currency: z.enum(codes), total: z.number().int().positive(), network: z.enum(["mainnet", "devnet"]), sale: z.uuid() });
 export type Order = z.infer<typeof orderSchema>;
 
 function mac(body: string) {
@@ -48,21 +48,15 @@ export async function placeOrder(input: { lines: Line[]; currency: Currency; exp
   const total = priceLines(input.lines, input.currency, rate).reduce((sum, l) => sum + l.total, 0);
   // The customer pays the total they were shown, or is told it moved. Never a different one in silence.
   if (total !== input.expected) throw new StoreError(409, "The exchange rate moved, so your total changed. Check it and pay again.", "moved");
-  return open({ lines: input.lines, currency: input.currency, total, network: input.network });
+  const order = { number: randomUUID(), lines: input.lines, currency: input.currency, total, network: input.network };
+  return seal({ ...order, sale: (await openSale(order)).id });
 }
 
-async function open(order: Omit<Order, "checkout" | "at">) {
-  const { token } = await payon().createCheckout({ currency: order.currency, amountMinor: order.total, label: "Tollmark", network: order.network });
-  return seal({ ...order, checkout: token, at: Date.now() });
+/** The order's one PayOn sale. Asking again for an unpaid order whose price ran out gives it a fresh 15 minutes. */
+export function openSale(order: Omit<Order, "sale">) {
+  const [first, ...rest] = order.lines.map((l) => `${byId.get(l.id)?.title ?? l.id}${l.qty > 1 ? ` x${l.qty}` : ""}`);
+  return payon().createSale({ currency: order.currency, amountMinor: order.total, network: order.network, idempotencyKey: "tollmark:" + order.number, orderReference: (first + (rest.length ? ` and ${rest.length} more` : "")).slice(0, 100) });
 }
 
 /** A payment sent in a bill's last seconds can still land this long after it expires. */
 export const graceMs = 180_000;
-
-/** A fresh 15 minutes for an unpaid order. The old checkout must be certain never to be paid first, or the customer could pay twice. */
-export async function renewOrder(order: Order) {
-  const { status, bill } = await payon().getCheckout(order.checkout);
-  if (status === "paid" || status === "confirming") throw new StoreError(409, "This order is already paid.", "paid");
-  if (Date.now() < bill.expiresAt + graceMs) throw new StoreError(409, "The last checkout could still be paid. Try again in a moment.", "wait");
-  return open({ lines: order.lines, currency: order.currency, total: order.total, network: order.network });
-}

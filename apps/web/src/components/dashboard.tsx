@@ -1,8 +1,8 @@
 "use client";
 
 import {
-  analyticsSchema, createPaymentResultSchema, formatAsset, formatSol, formatUsdc, devnetUsdcMint, merchantSchema, parseUsdc, paymentViewSchema, saleLabel, workspaceSchema,
-  type Analytics, type Workspace,
+  analyticsSchema, anyTokenSalesSchema, createPaymentResultSchema, formatAsset, formatSol, formatUsdc, devnetUsdcMint, merchantSchema, parseUsdc, paymentViewSchema, saleLabel, workspaceSchema,
+  type Analytics, type AnyTokenSales, type Workspace,
 } from "@devpack/contracts";
 import { rampOrderReceive, type RampOrder } from "@pollar/core";
 import type { Session } from "@supabase/supabase-js";
@@ -19,13 +19,14 @@ type View = "overview" | "payments" | "withdraw" | "sign" | "developers";
 type Channel = "counter" | "online" | "sign";
 type Row = {
   key: string; label: string; sub: string; channel: Channel; amount: string; asset: "USDC" | "SOL";
-  status: string; at: string | null; signature: string | null; paymentId?: string;
+  status: string; at: string | null; signature: string | null; paymentId?: string; network?: "mainnet" | "devnet";
 };
 
 const channelName: Record<Channel, string> = { counter: "Counter", online: "Online", sign: "Store sign" };
 const channelColor: Record<Channel, string> = { counter: "var(--series-counter)", online: "var(--series-online)", sign: "var(--series-sign)" };
 const statusName: Record<string, string> = { paid: "Paid", open: "Open", confirming: "Confirming", expired: "Expired", review: "Needs review" };
-const explorer = (signature: string) => `https://explorer.solana.com/tx/${signature}?cluster=devnet`;
+const explorer = (signature: string, network = "devnet") => `https://explorer.solana.com/tx/${signature}${network === "mainnet" ? "" : "?cluster=devnet"}`;
+const localMoney = (minor: string, currency: string) => (Number(minor) / 100).toLocaleString("en", { style: "currency", currency, currencyDisplay: "narrowSymbol", minimumFractionDigits: Number(minor) % 100 ? 2 : 0 });
 const short = (value: string) => value.length > 12 ? value.slice(0, 4) + "…" + value.slice(-4) : value;
 const usdcNumber = (baseUnits: string) => Number(baseUnits) / 1e6;
 
@@ -40,6 +41,7 @@ function DashboardGate() {
   const session = useVerifiedSession();
   const [workspace, setWorkspace] = useState<Workspace>();
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
+  const [sales, setSales] = useState<AnyTokenSales | null>(null);
   const [error, setError] = useState("");
   const busy = useRef(false);
 
@@ -65,6 +67,21 @@ function DashboardGate() {
     return () => { clearInterval(tick); window.removeEventListener("focus", onFocus); };
   }, [refresh]);
 
+  // A sale paid with the PayOn app should show while the customer is still at the till, so these are read every 4 seconds.
+  useEffect(() => {
+    if (!session) return;
+    const signedIn = session;
+    let stopped = false, timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      if (document.visibilityState === "visible") {
+        try { const next = anyTokenSalesSchema.parse(await checkoutApi("/api/v1/merchant/sales", signedIn)); if (!stopped) setSales(next); } catch { /* The rest of the dashboard works without them; ask again. */ }
+      }
+      if (!stopped) timer = setTimeout(poll, 4000);
+    }
+    void poll();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [session]);
+
   if (session === undefined) return <Gate><p role="status" className="hint">Checking your session…</p></Gate>;
   if (!session) return <SignInPage />;
   if (!workspace) return <Gate title="Loading your store">
@@ -72,7 +89,7 @@ function DashboardGate() {
       : <p role="status" className="hint">Reading payments from your store…</p>}
   </Gate>;
   if (!workspace.merchant) return <Setup session={session} onCreated={refresh} />;
-  return <App session={session} workspace={workspace} analytics={analytics} error={error} refresh={refresh} />;
+  return <App session={session} workspace={workspace} analytics={analytics} sales={sales} error={error} refresh={refresh} />;
 }
 
 /**
@@ -175,8 +192,8 @@ const icons: Record<View, React.ReactNode> = {
 };
 const viewName: Record<View, string> = { overview: "Overview", payments: "Payments", withdraw: "Withdraw", sign: "Store sign", developers: "Developers" };
 
-function App({ session, workspace, analytics, error, refresh }: {
-  session: Session; workspace: Workspace; analytics: Analytics | null; error: string; refresh: () => Promise<void>;
+function App({ session, workspace, analytics, sales, error, refresh }: {
+  session: Session; workspace: Workspace; analytics: Analytics | null; sales: AnyTokenSales | null; error: string; refresh: () => Promise<void>;
 }) {
   const { pollar } = useSolanaWallet();
   // "?view=withdraw" opens a view directly; the Android app links to Withdraw this way.
@@ -192,12 +209,18 @@ function App({ session, workspace, analytics, error, refresh }: {
       amount: payment.amount, asset: "USDC", status: payment.status, at: createdAt ?? null, signature: payment.signature,
       paymentId: payment.id,
     }));
-    const deposits: Row[] = workspace.deposits.map((deposit) => ({
+    const anyToken: Row[] = (sales?.sales ?? []).map((sale) => ({
+      key: sale.id, label: sale.orderReference ?? "Online sale", channel: "online", amount: sale.usdc, asset: "USDC", status: sale.status, at: sale.at, signature: sale.signature, network: sale.network,
+      sub: localMoney(sale.fiatMinor, sale.currency) + (sale.paidSymbol && sale.paidAmount !== null ? ` · paid with ${sale.paidAmount.toLocaleString("en", { maximumSignificantDigits: 6 })} ${sale.paidSymbol}` : ""),
+    }));
+    // A practice sale is also a devnet transfer to the wallet, which the deposit scan finds. It is shown once, as the sale.
+    const sold = new Set(anyToken.map((row) => row.signature));
+    const deposits: Row[] = workspace.deposits.filter((deposit) => !sold.has(deposit.signature)).map((deposit) => ({
       key: deposit.signature + deposit.asset, label: "Store sign payment", sub: deposit.source ? "From " + short(deposit.source) : "Direct to your wallet",
       channel: "sign", amount: deposit.amount, asset: deposit.asset, status: "paid", at: deposit.receivedAt, signature: deposit.signature,
     }));
-    return [...checkouts, ...deposits].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
-  }, [workspace]);
+    return [...checkouts, ...anyToken, ...deposits].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+  }, [workspace, sales]);
   const review = rows.filter((row) => row.status === "review").length;
 
   const nav = (Object.keys(viewName) as View[]).map((id) => <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => setView(id)}>
@@ -219,7 +242,7 @@ function App({ session, workspace, analytics, error, refresh }: {
       {workspace.demo && <p className="notice demo-note">You are in Tollmark, the shared demo store: anyone can open it, so withdrawals are capped at 5 USDC and the store key and wallet links are locked.</p>}
       <nav className="dash-mobilebar" aria-label="Dashboard">{nav}</nav>
       {error && <p role="alert" className="notice error">{error} The figures below are from the last successful refresh.</p>}
-      {view === "overview" && <Overview session={session} workspace={workspace} analytics={analytics} rows={rows} review={review} refresh={refresh} openPayments={() => setView("payments")} openWithdraw={() => setView("withdraw")} />}
+      {view === "overview" && <Overview session={session} workspace={workspace} analytics={analytics} sales={sales} rows={rows} review={review} refresh={refresh} openPayments={() => setView("payments")} openWithdraw={() => setView("withdraw")} />}
       {view === "payments" && <Payments rows={rows} session={session} refresh={refresh} />}
       {view === "withdraw" && <WithdrawView workspace={workspace} refresh={refresh} />}
       {view === "sign" && <StoreSign workspace={workspace} />}
@@ -232,8 +255,8 @@ function Head({ title, lead, children }: { title: string; lead: string; children
   return <header className="dash-head"><div><h1>{title}</h1><p>{lead}</p></div>{children}</header>;
 }
 
-function Overview({ session, workspace, analytics, rows, review, refresh, openPayments, openWithdraw }: {
-  session: Session; workspace: Workspace; analytics: Analytics | null; rows: Row[]; review: number;
+function Overview({ session, workspace, analytics, sales: anyToken, rows, review, refresh, openPayments, openWithdraw }: {
+  session: Session; workspace: Workspace; analytics: Analytics | null; sales: AnyTokenSales | null; rows: Row[]; review: number;
   refresh: () => Promise<void>; openPayments: () => void; openWithdraw: () => void;
 }) {
   const sales = analytics ? analytics.counts.paid + analytics.counts.deposits : null;
@@ -241,6 +264,11 @@ function Overview({ session, workspace, analytics, rows, review, refresh, openPa
     <Head title="Overview" lead="Verified payments to your store over the last 30 days. Every figure comes from a finalized Solana transaction.">
       <button type="button" className="button primary" onClick={openWithdraw}><Icon name="withdraw" />Withdraw</button>
     </Head>
+    {anyToken && anyToken.sales.length > 0 && <section className="card" aria-labelledby="any-h">
+      <div className="card-head"><h2 id="any-h">Paid with any token</h2><p>Real USDC on Solana mainnet</p></div>
+      <p className="with-mark" style={{ fontSize: 32, fontWeight: 600 }}><TokenIcon asset="USDC" size={26} />{formatUsdc(anyToken.mainnet.usdc)} USDC</p>
+      <p className="hint">{anyToken.mainnet.count} {anyToken.mainnet.count === 1 ? "sale" : "sales"} received. Customers pay with any token in their wallet through the PayOn app, and you always receive USDC. The figures below are devnet test money.</p>
+    </section>}
     <section className="grid-kpi" aria-label="Key figures">
       <Kpi mark={<TokenIcon asset="USDC" size={18} />} label="Available USDC" value={workspace.usdcBalance === null ? "Unavailable" : formatUsdc(workspace.usdcBalance)} unit={workspace.usdcBalance === null ? "" : "USDC"} sub="In your settlement wallet" />
       <Kpi mark={<TokenIcon asset="SOL" size={18} />} label="SOL balance" value={workspace.solBalance === null ? "Unavailable" : formatSol(workspace.solBalance)} unit={workspace.solBalance === null ? "" : "SOL"} sub="Kept as SOL, not converted" />
@@ -383,12 +411,12 @@ function Ledger({ rows, session, refresh }: { rows: Row[]; session: Session; ref
   return <div className="table-wrap"><table className="ledger">
     <thead><tr><th>Sale</th><th>Status</th><th>When</th><th className="amount">Amount</th><th><span className="label">Transaction</span></th></tr></thead>
     <tbody>{rows.map((row) => <tr key={row.key}>
-      <td><span className="sale"><i style={{ background: channelColor[row.channel] }} aria-hidden="true" /><span>{row.label}<small>{channelName[row.channel]} · {row.sub}</small></span></span></td>
+      <td><span className="sale"><i style={{ background: channelColor[row.channel] }} aria-hidden="true" /><span>{row.label}<small>{channelName[row.channel]}{row.network && (row.network === "mainnet" ? " · Mainnet" : " · Practice")} · {row.sub}</small></span></span></td>
       <td><span className="pill" data-status={row.status}>{statusName[row.status] ?? row.status}</span>
         {row.status === "review" && row.paymentId && <Recheck paymentId={row.paymentId} session={session} refresh={refresh} />}</td>
       <td className="hint" style={{ whiteSpace: "nowrap" }}>{row.at ? new Date(row.at).toLocaleString("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "Finalized"}</td>
       <td className="amount"><span className="with-mark"><TokenIcon asset={row.asset} size={16} />{formatAsset(row.asset, row.amount)} {row.asset}</span></td>
-      <td>{row.signature ? <a className="text-link" href={explorer(row.signature)} target="_blank" rel="noreferrer"><span className="with-mark"><SolanaMark size={13} />{short(row.signature)} ↗</span></a> : <span className="hint">Not paid</span>}</td>
+      <td>{row.signature ? <a className="text-link" href={explorer(row.signature, row.network)} target="_blank" rel="noreferrer"><span className="with-mark"><SolanaMark size={13} />{short(row.signature)} ↗</span></a> : <span className="hint">Not paid</span>}</td>
     </tr>)}</tbody>
   </table></div>;
 }

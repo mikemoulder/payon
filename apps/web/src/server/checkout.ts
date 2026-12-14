@@ -823,6 +823,10 @@ export async function analytics(request: Request) {
   // The deposits table may be missing on a database without migration 0003: the charts then show checkouts only.
   const depositRows = depositError ? [] : (deposits as { signature: string; asset: "USDC" | "SOL"; base_units: string | number; block_time: string | null; recorded_at: string }[]);
 
+  // Practice sales paid with the PayOn app are devnet checkouts too. Mainnet sales are real money and are totalled apart, by anyTokenSales().
+  const { data: practice } = await db.from("sales").select("usdc, signature, created_at").eq("merchant_id", merchant.id).eq("network", "devnet").eq("status", "paid").gte("created_at", since);
+  for (const row of practice ?? []) payments.push({ channel: "online", base_units: row.usdc, status: "paid", signature: row.signature, created_at: row.created_at });
+
   const days = new Map<string, { usdc: bigint; sales: number }>();
   for (let i = 0; i < analyticsDays; i++) {
     const day = new Date(start.getTime() + i * 86_400_000).toISOString().slice(0, 10);

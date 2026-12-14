@@ -13,16 +13,12 @@ const billSchema = z.object({
 const receiptSchema = z.object({
   signature: z.string(), payer: z.string(), paidWith: z.object({ mint: z.string(), amount: units, decimals: z.number() }), usdc: units, at: z.number().nullable(), final: z.boolean(),
 });
-const stateSchema = z.object({ bill: billSchema, status: z.enum(["open", "confirming", "paid", "expired"]), receipt: receiptSchema.nullable() });
+const saleSchema = z.object({ id: z.uuid(), token: z.string(), orderReference: z.string().nullable(), bill: billSchema, status: z.enum(["open", "confirming", "paid", "expired"]), receipt: receiptSchema.nullable() });
 const ratesSchema = z.object({ perUsdc: z.record(z.enum(currencies), z.number().positive()), updatedAt: z.number() });
 
 export type Bill = z.infer<typeof billSchema>;
-export type CheckoutState = z.infer<typeof stateSchema>;
 export type Rates = z.infer<typeof ratesSchema>;
-export type AnyTokenCheckout = {
-  /** Identifies the checkout. Keep it with the order. */
-  token: string;
-  bill: Bill;
+export type Sale = z.infer<typeof saleSchema> & {
   /** Show this as a QR code: the PayOn app scans it, and any browser opens it. */
   checkoutUrl: string;
   /** For a shopper already on an Android phone: opens the PayOn app, or checkoutUrl when it is not installed. */
@@ -36,54 +32,58 @@ export function checkoutLinks(origin: string, token: string) {
 }
 
 /**
- * Checkouts priced in the shop's own currency. The customer pays with any token they hold; the shop's own
- * wallet receives exact USDC. Runs on the shop's server, because it decides who is paid and how much.
+ * Sales priced in the shop's own currency and paid with any token the customer holds. The store key says which
+ * PayOn Business merchant this is: that merchant's wallet receives exact USDC, and the sale appears in its
+ * dashboard. Runs on the shop's server, because the key must never reach a browser.
  */
 export class PayOn {
   private readonly origin: string;
 
-  constructor(private readonly options: { recipient: string; origin?: string }) {
+  constructor(private readonly options: { storeKey: string; origin?: string }) {
     if (typeof window !== "undefined") throw new Error("PayOn is for a shop's server.");
     const origin = new URL(options.origin ?? "https://paywithpayon.vercel.app");
     const local = origin.protocol === "http:" && ["localhost", "127.0.0.1"].includes(origin.hostname);
     if (origin.protocol !== "https:" && !local) throw new Error("Use an HTTPS PayOn origin.");
-    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(options.recipient)) throw new Error("Set the shop's Solana wallet address as the recipient.");
     this.origin = origin.origin;
   }
 
   private async call(path: string, body?: unknown): Promise<unknown> {
     const response = await fetch(this.origin + path, {
-      ...(body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
-      redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10_000),
+      ...(body ? { method: "POST", body: JSON.stringify(body) } : {}), headers: { "Content-Type": "application/json", "X-Store-Key": this.options.storeKey },
+      redirect: "error", cache: "no-store", signal: AbortSignal.timeout(12_000),
     });
-    const data = await response.json().catch(() => ({})) as { error?: string };
-    if (!response.ok) throw new Error(data.error ?? "PayOn did not answer.");
+    const data = await response.json().catch(() => ({})) as { error?: string; code?: string };
+    if (!response.ok) throw new PayOnError(response.status, data.error ?? "PayOn did not answer.", data.code ?? "unavailable");
     return data;
   }
-
-  /** Opens a checkout for an exact amount in the shop's currency. The rate is fixed for 15 minutes. */
-  async createCheckout(input: { currency: Currency; amountMinor: number; label: string; network?: Network }): Promise<AnyTokenCheckout> {
-    if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) throw new Error("The amount must be a whole number of hundredths.");
-    const amount = `${Math.floor(input.amountMinor / 100)}.${String(input.amountMinor % 100).padStart(2, "0")}`;
-    const { token, bill } = z.object({ token: z.string(), bill: billSchema }).parse(await this.call("/api/bills", { network: input.network ?? "mainnet", currency: input.currency, amount, recipient: this.options.recipient, label: input.label }));
-    if (bill.recipient !== this.options.recipient || bill.fiatMinor !== String(input.amountMinor) || bill.currency !== input.currency) throw new Error("PayOn returned a different checkout than the one requested.");
-    return { token, bill, ...checkoutLinks(this.origin, token) };
+  private sale(data: unknown): Sale {
+    const sale = saleSchema.parse(data);
+    return { ...sale, ...checkoutLinks(this.origin, sale.token) };
   }
 
-  /** Reads a checkout from the chain. Fulfil the order once the status is "paid": an exact, final payment to the shop's wallet. */
-  async getCheckout(token: string): Promise<CheckoutState> {
-    if (!/^[A-Za-z0-9_-]{100,240}$/.test(token)) throw new Error("That is not a PayOn checkout.");
-    const state = stateSchema.parse(await this.call("/api/bills/" + token));
-    if (state.bill.recipient !== this.options.recipient) throw new Error("This checkout pays another shop.");
-    return state;
+  /**
+   * Opens a sale for an exact amount. The exchange rate is fixed for 15 minutes. Use the order's own number as
+   * the idempotency key: asking again returns the same sale, with a fresh rate once the last one has run out.
+   */
+  async createSale(input: { currency: Currency; amountMinor: number; idempotencyKey: string; orderReference?: string; network?: Network }): Promise<Sale> {
+    if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) throw new Error("The amount must be a whole number of hundredths.");
+    const amount = `${Math.floor(input.amountMinor / 100)}.${String(input.amountMinor % 100).padStart(2, "0")}`;
+    const sale = this.sale(await this.call("/api/sales", { network: input.network ?? "mainnet", currency: input.currency, amount, orderReference: input.orderReference, idempotencyKey: input.idempotencyKey }));
+    if (sale.bill.fiatMinor !== String(input.amountMinor) || sale.bill.currency !== input.currency) throw new Error("PayOn returned a different sale than the one requested.");
+    return sale;
+  }
+
+  /** Reads a sale. Fulfil the order once the status is "paid": an exact, final payment to the merchant's wallet. */
+  async getSale(id: string): Promise<Sale> {
+    return this.sale(await this.call("/api/sales/" + z.uuid().parse(id)));
   }
 
   /** What one USDC is worth in each currency, from CoinGecko. Price a catalogue with it. */
   async getRates(): Promise<Rates> {
     return ratesSchema.parse(await this.call("/api/rates"));
   }
+}
 
-  links(token: string) {
-    return checkoutLinks(this.origin, token);
-  }
+export class PayOnError extends Error {
+  constructor(readonly status: number, message: string, readonly code: string) { super(message); }
 }

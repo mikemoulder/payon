@@ -7,6 +7,7 @@ import { judgePrice, premium, rank, screen, spendableUsd, type Rejection } from 
 import { env } from "./env";
 import { PayError } from "./errors";
 import { exactOutQuote, swapInstructions, type Quote } from "./jupiter";
+import { openSale, readSale, recordPayment, type Merchant, type SaleRequest } from "./sales";
 import { submissions, type Submission } from "./store";
 import { SOL, SOL_RESERVE, USDC } from "./tokens";
 
@@ -40,9 +41,19 @@ export function describe(token: string, bill: Bill) {
 export async function billState(token: string) {
   const bill = open(token);
   const receipt = await findPayment(token, bill);
+  if (receipt) await recordPayment(token, bill, receipt);
   const status = receipt ? (receipt.final ? "paid" : "confirming") : Date.now() > bill.expiresAt ? "expired" : "open";
   return { bill: describe(token, bill), status, receipt };
 }
+
+/** A merchant's sale and the state of its bill, read from the chain. */
+async function saleView(sale: Awaited<ReturnType<typeof readSale>>) {
+  return { id: sale.id, token: sale.bill_token, orderReference: sale.order_reference, ...(await billState(sale.bill_token)) };
+}
+export async function createSale(merchant: Merchant, input: SaleRequest) {
+  return saleView(await openSale(merchant, input, createBill, async (token) => ["paid", "confirming"].includes((await billState(token)).status)));
+}
+export const getSale = async (merchant: Merchant, id: string) => saleView(await readSale(merchant, id));
 
 function payable(token: string, wallet: PublicKey) {
   const bill = open(token);

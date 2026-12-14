@@ -163,3 +163,25 @@ export function saleLabel(channel: "counter" | "online", orderReference: string 
   if (job) return "Agent job " + job.jobId + " · " + job.serviceId;
   return orderReference ?? (channel === "online" ? "Online order" : "Counter sale");
 }
+
+/** A sale priced in the shop's currency and paid with any token, as the merchant dashboard shows it. */
+export const anyTokenSaleSchema = z.strictObject({
+  id: z.uuid(),
+  orderReference: z.string().nullable(),
+  network: z.enum(["mainnet", "devnet"]),
+  currency: z.string().length(3),
+  fiatMinor: baseUnitsSchema,
+  usdc: baseUnitsSchema,
+  status: z.enum(["open", "confirming", "paid", "expired"]),
+  signature: signatureSchema.nullable(),
+  paidSymbol: z.string().nullable(),
+  paidAmount: z.number().nullable(),
+  at: z.iso.datetime({ offset: true }),
+});
+export type AnyTokenSale = z.infer<typeof anyTokenSaleSchema>;
+export const anyTokenSalesSchema = z.strictObject({
+  sales: z.array(anyTokenSaleSchema),
+  /** Everything received on mainnet. Devnet practice sales are never counted as money. */
+  mainnet: z.strictObject({ usdc: baseUnitsSchema, count: z.number().int().nonnegative() }),
+});
+export type AnyTokenSales = z.infer<typeof anyTokenSalesSchema>;

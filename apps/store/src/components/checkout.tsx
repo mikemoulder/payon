@@ -33,8 +33,8 @@ export function Checkout({ link, qr, payUrl, android, expiresAt, renewAt, practi
   async function renew() {
     setRenewing(true); setError(null);
     try {
-      const data = await (await fetch("/api/orders/" + link, { method: "POST" })).json() as { order?: string; error?: string };
-      if (data.order) return router.replace("/orders/" + data.order);
+      const data = await (await fetch("/api/orders/" + link, { method: "POST" })).json() as { status?: string; error?: string };
+      if (data.status) return router.refresh();
       setError(data.error ?? "Try again in a moment.");
     } catch { setError("Check your connection and try again."); }
     setRenewing(false);

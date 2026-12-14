@@ -42,7 +42,7 @@ test("the server prices the cart and refuses what it does not sell", () => {
 });
 
 test("an order link cannot be edited", () => {
-  const order = { lines: [{ id: catalog[0].id, size: "M", qty: 1 }], currency: "NGN" as const, total: 70000, network: "devnet" as const, checkout: "x", at: 1 };
+  const order = { number: "7de33c66-5861-4581-8669-385a4c7c4a86", lines: [{ id: catalog[0].id, size: "M", qty: 1 }], currency: "NGN" as const, total: 70000, network: "devnet" as const, sale: "0de33c66-5861-4581-8669-385a4c7c4a86" };
   const link = seal(order);
   assert.deepEqual(unseal(link), order);
   const cheaper = Buffer.from(JSON.stringify({ ...order, total: 1 })).toString("base64url") + "." + link.split(".")[1];
