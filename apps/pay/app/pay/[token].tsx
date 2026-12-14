@@ -165,7 +165,7 @@ function Choices({ data, bill, pick, onPick, showRefused, onToggle, practice }: 
             <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: selected ? 0 : 2, borderColor: theme.hairline, backgroundColor: selected ? theme.ink : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{selected && <Check size={15} color={theme.inverse} strokeWidth={3} />}</View>
           </View>
           {selected && option.liquidityUsd !== null && <View style={{ gap: 6, paddingLeft: 54 }}>
-            <Text variant="callout" tone="secondary">{compactUsd(option.liquidityUsd)} of liquidity and {option.tradesLastHour} trades in its main pool in the last hour.</Text>
+            <Text variant="callout" tone="secondary">{compactUsd(option.liquidityUsd)} of real money in its pools, and {option.tradesLastHour} trades in the last hour.</Text>
             <Text variant="callout" tone="secondary">You will never pay more than {tokenAmount(option.maximum, option.decimals)} {option.symbol}.</Text>
           </View>}
         </Pressable></View>

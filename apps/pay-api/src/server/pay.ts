@@ -1,7 +1,7 @@
 import { ComputeBudgetProgram, PublicKey, TransactionMessage, VersionedTransaction, type TransactionInstruction } from "@solana/web3.js";
 import { billId, billReference, decodeBill, encodeBill, newBill, toUsdc, type Bill, type Network } from "./bill";
 import { chainBalances, connection, createUsdcAccount, findPayment, rehearse, signedBy, tagWithReference, transferUsdc, usdcAccount, usdcUnits, walletAddress } from "./chain";
-import { holdings, markets, rates, safety, type Holding } from "./coingecko";
+import { depth, holdings, markets, rates, safety, type Holding } from "./coingecko";
 import type { Currency } from "./currencies";
 import { judgePrice, premium, rank, screen, spendableUsd, type Rejection } from "./decide";
 import { env } from "./env";
@@ -12,6 +12,8 @@ import { SOL, SOL_RESERVE, USDC } from "./tokens";
 
 const billLifetime = 15 * 60_000;
 const quotedTokens = 5;
+/** Wallets holding more kinds of token than this are valued by CoinGecko's wallet endpoint instead of one price call. */
+const pricedTokens = 90;
 
 export async function createBill(input: { network: Network; currency: Currency; amount: string; recipient: string; label: string }) {
   const recipient = walletAddress(input.recipient).toBase58();
@@ -65,25 +67,41 @@ export async function walletView(address: string, network: Network) {
     return { network, perUsd, totalUsd: value, spendableUsd: value, sol: chain.lamports.toString(),
       tokens: [{ mint: USDC.devnet, symbol: "USDC", name: "Test USDC", image: null, decimals: 6, raw: usdc.toString(), valueUsd: value, spendableUsd: value, liquidityUsd: null, change24h: null }] };
   }
-  const held = (await holdings(wallet.toBase58())).filter((h) => h.valueUsd >= 0.01);
-  const shown = held.slice(0, 30);
-  const images = await markets(shown.map((h) => h.mint)).catch(() => new Map());
-  const tokens = shown.map((h) => ({
-    mint: h.mint, symbol: h.symbol, name: h.name, image: images.get(h.mint)?.image ?? null, decimals: h.decimals, raw: h.raw.toString(),
-    valueUsd: h.valueUsd, liquidityUsd: h.liquidityUsd, change24h: h.change24h, spendableUsd: spendableUsd({ ...h, isUsdc: h.mint === USDC.mainnet }),
-  }));
-  return { network, perUsd, totalUsd: tokens.reduce((sum, t) => sum + t.valueUsd, 0), spendableUsd: tokens.reduce((sum, t) => sum + t.spendableUsd, 0), sol: held.find((h) => h.mint === SOL)?.raw.toString() ?? "0", tokens };
+  const chain = await chainBalances(wallet, network);
+  const held = (await value(wallet, chain)).filter((h) => h.valueUsd >= 0.01).slice(0, 20);
+  const [images, depths] = await Promise.all([markets(held.map((h) => h.mint)), Promise.all(held.map((h) => h.mint === USDC.mainnet ? null : depth(h.mint).catch(() => null)))]);
+  const tokens = held.map((h, i) => {
+    const liquidityUsd = depths[i]?.cashUsd ?? 0;
+    return { mint: h.mint, symbol: h.symbol, name: h.name, image: images.get(h.mint)?.image ?? null, decimals: h.decimals, raw: h.raw.toString(),
+      valueUsd: h.valueUsd, liquidityUsd, change24h: null, spendableUsd: spendableUsd({ valueUsd: h.valueUsd, liquidityUsd, isUsdc: h.mint === USDC.mainnet }) };
+  });
+  return { network, perUsd, totalUsd: tokens.reduce((sum, t) => sum + t.valueUsd, 0), spendableUsd: tokens.reduce((sum, t) => sum + t.spendableUsd, 0), sol: chain.lamports.toString(), tokens };
+}
+
+type Chain = Awaited<ReturnType<typeof chainBalances>>;
+
+/** What the wallet holds, most valuable first: amounts from the chain, prices from CoinGecko. */
+async function value(wallet: PublicKey, chain: Chain): Promise<Holding[]> {
+  const owned = [...chain.tokens].filter(([mint, raw]) => raw > 0n && mint !== SOL);
+  if (chain.lamports > 0n) owned.push([SOL, chain.lamports]);
+  if (owned.length > pricedTokens) return holdings(wallet.toBase58());
+  const prices = await markets(owned.map(([mint]) => mint));
+  return owned.flatMap(([mint, raw]): Holding[] => {
+    const market = prices.get(mint), decimals = chain.decimals.get(mint);
+    if (!market || decimals === undefined) return [];
+    return [{ mint, symbol: mint === SOL ? "SOL" : market.symbol, name: mint === SOL ? "Solana" : market.name, decimals, raw, priceUsd: market.priceUsd, valueUsd: (Number(raw) / 10 ** decimals) * market.priceUsd }];
+  }).sort((a, b) => b.valueUsd - a.valueUsd);
 }
 
 type Option = { mint: string; symbol: string; name: string; image: string | null; decimals: number; expected: string; maximum: string; cost: number; liquidityUsd: number | null; tradesLastHour: number | null; score: number | null; via: string[] };
 type Refusal = { mint: string; symbol: string; name: string; image: string | null; valueUsd: number; code: Rejection; reason: string };
 
 const isUsdc = (mint: string, bill: Bill) => mint === USDC[bill.network];
-const spendable = (mint: string, chain: Awaited<ReturnType<typeof chainBalances>>) => mint === SOL
+const spendable = (mint: string, chain: Chain) => mint === SOL
   ? (chain.lamports > SOL_RESERVE ? chain.lamports - SOL_RESERVE : 0n) : chain.tokens.get(mint) ?? 0n;
 
 /** Every check for one token. CoinGecko decides whether it is fit to spend, Jupiter gives the exact cost. */
-async function assess(holding: Pick<Holding, "mint" | "symbol" | "name" | "decimals" | "valueUsd">, bill: Bill, chain: Awaited<ReturnType<typeof chainBalances>>): Promise<{ option: Option; quote: Quote | null } | { refusal: Refusal }> {
+async function assess(holding: Pick<Holding, "mint" | "symbol" | "name" | "decimals" | "valueUsd">, bill: Bill, chain: Chain): Promise<{ option: Option; quote: Quote | null } | { refusal: Refusal }> {
   const billUsd = Number(bill.usdc) / 1e6;
   const available = spendable(holding.mint, chain);
   if (isUsdc(holding.mint, bill)) {
@@ -91,13 +109,13 @@ async function assess(holding: Pick<Holding, "mint" | "symbol" | "name" | "decim
     if (available < bill.usdc) return refusal(`You have $${(Number(available) / 1e6).toFixed(2)} of it, less than this bill.`);
     return { option: { mint: holding.mint, symbol: "USDC", name: "USD Coin", image: null, decimals: 6, expected: bill.usdc.toString(), maximum: bill.usdc.toString(), cost: 0, liquidityUsd: null, tradesLastHour: null, score: null, via: [] }, quote: null };
   }
-  const [market, risk] = await Promise.all([markets([holding.mint]).then((m) => m.get(holding.mint)), safety(holding.mint).catch(() => null)]);
+  const [market, pools, risk] = await Promise.all([markets([holding.mint]).then((m) => m.get(holding.mint)), depth(holding.mint), safety(holding.mint).catch(() => null)]);
   const decimals = holding.decimals;
   const priceUsd = market?.priceUsd ?? 0;
   const valueUsd = (Number(available) / 10 ** decimals) * priceUsd;
-  const base = { mint: holding.mint, symbol: market?.symbol ?? holding.symbol, name: market?.name ?? holding.name, image: market?.image ?? null };
+  const base = { mint: holding.mint, symbol: holding.symbol, name: holding.name, image: market?.image ?? null };
   const refuse = (r: { code: Rejection; reason: string }): { refusal: Refusal } => ({ refusal: { ...base, valueUsd, ...r } });
-  const failed = screen({ mint: holding.mint, symbol: base.symbol, valueUsd, liquidityUsd: market?.liquidityUsd ?? 0, tradesLastHour: market?.tradesLastHour ?? 0, honeypot: risk?.honeypot ?? false, isUsdc: false }, billUsd);
+  const failed = screen({ mint: holding.mint, symbol: base.symbol, valueUsd, liquidityUsd: pools.cashUsd, tradesLastHour: pools.tradesLastHour, honeypot: risk?.honeypot ?? false, isUsdc: false }, billUsd);
   if (failed) return refuse(failed);
   const quote = await exactOutQuote(holding.mint, USDC[bill.network], bill.usdc);
   if (!quote) return refuse({ code: "route", reason: "No exchange can turn it into the exact amount right now." });
@@ -107,24 +125,28 @@ async function assess(holding: Pick<Holding, "mint" | "symbol" | "name" | "decim
   if (tooDear) return refuse(tooDear);
   if (available < maximum) return refuse({ code: "balance", reason: "You have almost enough, but not once swap costs are included." });
   return { quote, option: { ...base, decimals, expected: quote.inAmount, maximum: quote.otherAmountThreshold, cost: premium(BigInt(quote.inAmount), decimals, priceUsd, billUsd),
-    liquidityUsd: market!.liquidityUsd, tradesLastHour: market!.tradesLastHour, score: risk?.score ?? null, via: [...new Set(quote.routePlan.map((leg) => leg.swapInfo.label ?? "DEX"))] } };
+    liquidityUsd: pools.cashUsd, tradesLastHour: pools.tradesLastHour, score: risk?.score ?? null, via: [...new Set(quote.routePlan.map((leg) => leg.swapInfo.label ?? "DEX"))] } };
 }
 
-async function candidates(wallet: PublicKey, bill: Bill): Promise<Holding[]> {
-  if (bill.network === "devnet") return [{ mint: USDC.devnet, symbol: "USDC", name: "Test USDC", decimals: 6, raw: 0n, priceUsd: 1, valueUsd: 0, liquidityUsd: 0, change24h: null }];
-  return (await holdings(wallet.toBase58())).filter((h) => h.valueUsd >= 0.05 || h.mint === USDC.mainnet);
+async function candidates(wallet: PublicKey, bill: Bill, chain: Chain): Promise<Holding[]> {
+  if (bill.network === "devnet") return [{ mint: USDC.devnet, symbol: "USDC", name: "Test USDC", decimals: 6, raw: 0n, priceUsd: 1, valueUsd: 0 }];
+  return (await value(wallet, chain)).filter((h) => h.valueUsd >= 0.05 || h.mint === USDC.mainnet);
 }
 
 /** The answer to "what should I pay with?": one recommendation, the alternatives, and why the rest are refused. */
 export async function payOptions(token: string, address: string) {
   const wallet = walletAddress(address);
   const bill = payable(token, wallet);
-  const [held, chain, sellerUsdc] = await Promise.all([candidates(wallet, bill), chainBalances(wallet, bill.network), usdcUnits(usdcAccount(bill.recipient, bill.network), bill.network), refusePaid(token, bill)]);
+  const [{ held, chain }, sellerUsdc] = await Promise.all([chainBalances(wallet, bill.network).then(async (chain) => ({ chain, held: await candidates(wallet, bill, chain) })), usdcUnits(usdcAccount(bill.recipient, bill.network), bill.network), refusePaid(token, bill)]);
   const billUsd = Number(bill.usdc) / 1e6;
   // The most valuable holdings are checked in full. Smaller ones cannot pay this bill, or would add little choice.
   const able = held.filter((h) => isUsdc(h.mint, bill) || h.valueUsd >= billUsd).slice(0, quotedTokens + 1);
   const small = held.filter((h) => !able.includes(h)).filter((h) => h.valueUsd < billUsd).slice(0, 5);
-  const results = await Promise.all(able.map((h) => assess(h, bill, chain)));
+  const results = await Promise.all(able.map((h) => assess(h, bill, chain).catch((error): { refusal: Refusal } => {
+    // One token that cannot be checked is refused. It does not take the others down with it.
+    console.error("check failed", h.mint, error);
+    return { refusal: { mint: h.mint, symbol: h.symbol, name: h.name, image: null, valueUsd: h.valueUsd, code: "unchecked", reason: "PayOn could not check its market just now. Try again in a moment." } };
+  })));
   const options = rank(results.flatMap((r) => "option" in r ? [r.option] : []));
   const refusals: Refusal[] = [
     ...results.flatMap((r) => "refusal" in r ? [r.refusal] : []),
@@ -140,7 +162,7 @@ const networkCost = (opensSellerAccount: boolean) => 60_000n + (opensSellerAccou
 export async function buildPayment(token: string, address: string, mint: string) {
   const wallet = walletAddress(address);
   const bill = payable(token, wallet);
-  const [held, chain, sellerUsdc] = await Promise.all([candidates(wallet, bill), chainBalances(wallet, bill.network), usdcUnits(usdcAccount(bill.recipient, bill.network), bill.network), refusePaid(token, bill)]);
+  const [{ held, chain }, sellerUsdc] = await Promise.all([chainBalances(wallet, bill.network).then(async (chain) => ({ chain, held: await candidates(wallet, bill, chain) })), usdcUnits(usdcAccount(bill.recipient, bill.network), bill.network), refusePaid(token, bill)]);
   const holding = held.find((h) => h.mint === mint);
   if (!holding) throw new PayError(400, "This wallet does not hold that token.", "not_held");
   if (chain.lamports < networkCost(sellerUsdc === null)) throw new PayError(400, "Your wallet needs a little SOL for the network fee.", "no_fee");

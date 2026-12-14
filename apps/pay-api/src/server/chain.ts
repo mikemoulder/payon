@@ -55,7 +55,7 @@ export function tagWithReference(payer: PublicKey, reference: string) {
   return ix;
 }
 
-/** Balances straight from the chain. CoinGecko's wallet data values tokens; this decides what can be spent. */
+/** Balances straight from the chain. CoinGecko values them; this decides what can be spent. */
 export async function chainBalances(wallet: PublicKey, network: Network) {
   const rpc = connection(network);
   const [lamports, classic, extended] = await Promise.all([
@@ -63,15 +63,16 @@ export async function chainBalances(wallet: PublicKey, network: Network) {
     rpc.getParsedTokenAccountsByOwner(wallet, { programId: TOKEN_PROGRAM }, "confirmed"),
     rpc.getParsedTokenAccountsByOwner(wallet, { programId: TOKEN_2022 }, "confirmed"),
   ]);
-  const tokens = new Map<string, bigint>();
+  const tokens = new Map<string, bigint>(), decimals = new Map<string, number>([[SOL, 9]]);
   for (const { account } of [...classic.value, ...extended.value]) {
-    const info = account.data.parsed?.info as { mint?: string; state?: string; tokenAmount?: { amount?: string } } | undefined;
+    const info = account.data.parsed?.info as { mint?: string; state?: string; tokenAmount?: { amount?: string; decimals?: number } } | undefined;
     if (!info?.mint || info.state !== "initialized" || !info.tokenAmount?.amount) continue;
     // Jupiter spends one token account, so the largest counts, not the sum.
     const amount = BigInt(info.tokenAmount.amount);
     if (amount > (tokens.get(info.mint) ?? 0n)) tokens.set(info.mint, amount);
+    decimals.set(info.mint, info.tokenAmount.decimals ?? 0);
   }
-  return { lamports: BigInt(lamports), tokens };
+  return { lamports: BigInt(lamports), tokens, decimals };
 }
 
 export async function usdcUnits(account: PublicKey, network: Network): Promise<bigint | null> {
