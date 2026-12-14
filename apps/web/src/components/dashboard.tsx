@@ -264,7 +264,7 @@ function Overview({ session, workspace, analytics, sales: anyToken, rows, review
     <Head title="Overview" lead="Verified payments to your store over the last 30 days. Every figure comes from a finalized Solana transaction.">
       <button type="button" className="button primary" onClick={openWithdraw}><Icon name="withdraw" />Withdraw</button>
     </Head>
-    {anyToken && anyToken.sales.length > 0 && <section className="card" aria-labelledby="any-h">
+    {anyToken && anyToken.mainnet.count > 0 && <section className="card" aria-labelledby="any-h">
       <div className="card-head"><h2 id="any-h">Paid with any token</h2><p>Real USDC on Solana mainnet</p></div>
       <p className="with-mark" style={{ fontSize: 32, fontWeight: 600 }}><TokenIcon asset="USDC" size={26} />{formatUsdc(anyToken.mainnet.usdc)} USDC</p>
       <p className="hint">{anyToken.mainnet.count} {anyToken.mainnet.count === 1 ? "sale" : "sales"} received. Customers pay with any token in their wallet through the PayOn app, and you always receive USDC. The figures below are devnet test money.</p>
@@ -286,7 +286,7 @@ function Overview({ session, workspace, analytics, sales: anyToken, rows, review
       </section>
     </div>
     <div className="grid-2">
-      <section className="card" aria-labelledby="recent-h">
+      <section className="card recent" aria-labelledby="recent-h">
         <div className="card-head"><h2 id="recent-h">Recent payments</h2><button className="button secondary small" onClick={openPayments}>See all payments</button></div>
         <Ledger rows={rows.slice(0, 6)} session={session} refresh={refresh} />
       </section>

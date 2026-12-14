@@ -270,6 +270,13 @@ table.ledger { width: 100%; border-collapse: collapse; font-size: 14px; min-widt
 .ledger .amount { text-align: right; font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
 .ledger th.amount { text-align: right; }
 .sale { display: flex; align-items: center; gap: 10px; }
+.ledger td:first-child { min-width: 190px; }
+.ledger td:last-child { white-space: nowrap; }
+/* The overview's card is too narrow for every column. "See all payments" has the transaction links. */
+.recent .ledger :is(th, td) { padding-left: 12px; padding-right: 12px; }
+.recent .ledger :is(th, td):first-child { padding-left: 20px; }
+.recent .ledger :is(th, td):nth-child(4) { padding-right: 20px; }
+.recent .ledger :is(th, td):nth-child(5) { display: none; }
 .sale i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
 .sale small { display: block; color: var(--muted); font-size: 13px; }
 .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--ink-2); white-space: nowrap; }
