@@ -133,7 +133,7 @@ export function Chip({ label, selected, onPress, count }: { label: string; selec
 }
 
 /** An inset-grouped settings row: icon, label, optional value, and a chevron when it opens something. */
-export function Row({ icon, label, value, onPress, destructive, trailing, last }: { icon?: Icon; label: string; value?: string; onPress?: () => void; destructive?: boolean; trailing?: ReactNode; last?: boolean }) {
+export function Row({ icon, label, value, onPress, destructive, trailing, last, choice }: { icon?: Icon; label: string; value?: string; onPress?: () => void; destructive?: boolean; trailing?: ReactNode; last?: boolean; choice?: boolean }) {
   const theme = useTheme()
   return <Pressable disabled={!onPress} onPress={onPress} accessibilityRole={onPress ? 'button' : undefined}
     style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, minHeight: 56, backgroundColor: pressed ? theme.sunken : 'transparent' })}>
@@ -142,7 +142,7 @@ export function Row({ icon, label, value, onPress, destructive, trailing, last }
       <Text variant="bodyStrong" tone={destructive ? 'negative' : 'ink'} style={{ flex: 1 }}>{label}</Text>
       {value !== undefined && <Text variant="callout" tone="secondary" numberOfLines={1} style={{ maxWidth: '55%' }}>{value}</Text>}
       {trailing}
-      {onPress && !destructive && <ChevronRight size={18} color={theme.tertiary} />}
+      {onPress && !destructive && !choice && <ChevronRight size={18} color={theme.tertiary} />}
     </View>
   </Pressable>
 }
@@ -194,4 +194,11 @@ export function Field({ label, style, ...props }: TextInputProps & { label: stri
       style={[{ height: 56, borderRadius: radius.md, backgroundColor: theme.sunken, paddingHorizontal: space.lg, color: theme.ink, fontFamily: fonts.medium, fontSize: 17 }, style]}
       {...props} />
   </View>
+}
+
+/** The main action, fixed to the bottom on a solid ground so the list never shows through. */
+export function Footer({ children }: PropsWithChildren) {
+  const theme = useTheme()
+  const insets = useSafeAreaInsets()
+  return <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: insets.bottom + space.lg, backgroundColor: theme.background, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.hairline }}>{children}</View>
 }

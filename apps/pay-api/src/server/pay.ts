@@ -145,7 +145,7 @@ export async function buildPayment(token: string, address: string, mint: string)
   if (!holding) throw new PayError(400, "This wallet does not hold that token.", "not_held");
   if (chain.lamports < networkCost(sellerUsdc === null)) throw new PayError(400, "Your wallet needs a little SOL for the network fee.", "no_fee");
   const verdict = await assess(holding, bill, chain);
-  if ("refusal" in verdict) throw new PayError(409, `${verdict.refusal.symbol} can no longer pay this bill. ${verdict.refusal.reason}`, verdict.refusal.code);
+  if ("refusal" in verdict) throw new PayError(409, `${verdict.refusal.symbol} cannot pay this bill. ${verdict.refusal.reason}`, verdict.refusal.code);
 
   const instructions: TransactionInstruction[] = [ComputeBudgetProgram.setComputeUnitLimit({ units: verdict.quote ? 400_000 : 80_000 }), ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 100_000 })];
   if (sellerUsdc === null) instructions.push(createUsdcAccount(wallet, bill.recipient, bill.network));

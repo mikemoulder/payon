@@ -1,4 +1,3 @@
-import { SeekerConnectButton } from '@solana-mobile/seeker-connect-react-native'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as Haptics from 'expo-haptics'
 import { type Href, useLocalSearchParams, useRouter } from 'expo-router'
@@ -7,13 +6,14 @@ import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
 import Animated, { ZoomIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ConnectButton } from '@/components/connect-button'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { api, ApiError, type Bill, type Option, type Options, type Receipt } from '@/features/pay/api'
 import { type Paid, remember } from '@/features/pay/history'
 import { compactUsd, fiat, tokenAmount } from '@/features/pay/money'
 import { ReceiptCard } from '@/features/pay/receipt-card'
 import { useSettings } from '@/features/settings/settings'
-import { Button, Card, Divider, Empty, Loading, Notice, Pill, Screen, Text } from '@/features/ui/primitives'
+import { Button, Card, Divider, Empty, Footer, Loading, Notice, Pill, Screen, Text } from '@/features/ui/primitives'
 import { space, useTheme } from '@/features/ui/theme'
 import { TokenIcon } from '@/features/ui/token-icon'
 import { TopBar } from '@/features/ui/top-bar'
@@ -135,14 +135,14 @@ function Checkout({ token, bill }: { token: string; bill: Bill }) {
         {practice && <Pill label="Practice money" tone="pending" align="center" />}
       </View>
       {error ? <Notice tone="negative" title="Not paid" body={error} /> : null}
-      {!account && <View style={{ gap: space.md }}><Text variant="body" tone="secondary" style={{ textAlign: 'center' }}>Connect a wallet to see what you can pay with.</Text><SeekerConnectButton enabled onPress={() => { setError(''); connect().catch((cause) => setError(payErrorMessage(cause, practice))) }} style={{ height: 56 }} /></View>}
+      {!account && <View style={{ gap: space.md }}><Text variant="body" tone="secondary" style={{ textAlign: 'center' }}>Connect a wallet to see what you can pay with.</Text><ConnectButton onPress={() => { setError(''); connect().catch((cause) => setError(payErrorMessage(cause, practice))) }} /></View>}
       {account && choices.isLoading && <Card style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xxl }}><ActivityIndicator color={theme.ink} /><Text variant="bodyStrong">Comparing your tokens</Text><Text variant="callout" tone="secondary" style={{ textAlign: 'center' }}>Price, liquidity and recent trades</Text></Card>}
       {account && choices.isError && !choices.data && <Notice tone="negative" title="Your tokens did not load" body={payErrorMessage(choices.error, practice).replace('before the payment was sent. Nothing was spent. ', 'while reading prices. ')} action={<Button size="md" kind="secondary" title="Try again" onPress={() => void choices.refetch()} style={{ marginTop: space.sm }} />} />}
       {choices.data && <Choices data={choices.data} bill={bill} pick={pick} onPick={setChosen} showRefused={showRefused} onToggle={() => setShowRefused((v) => !v)} practice={practice} />}
     </Screen>
-    {pick && choices.data && <View style={{ position: 'absolute', left: space.xl, right: space.xl, bottom: insets.bottom + space.xl }}>
+    {pick && choices.data && <Footer>
       <Button title={`Pay ${price} with ${pick.symbol}`} disabled={!choices.data.fee.enough} onPress={() => void pay(pick)} style={{ height: 62 }} />
-    </View>}
+    </Footer>}
   </View>
 }
 

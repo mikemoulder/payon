@@ -1,16 +1,16 @@
-import { SeekerConnectButton } from '@solana-mobile/seeker-connect-react-native'
 import { useQuery } from '@tanstack/react-query'
 import { type Href, useFocusEffect, useRouter } from 'expo-router'
 import { ScanLine, Settings2, Wallet } from 'lucide-react-native'
 import { useCallback, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ConnectButton } from '@/components/connect-button'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { api, type WalletToken } from '@/features/pay/api'
 import { type Paid, readHistory } from '@/features/pay/history'
 import { compactUsd, fiat, tokenAmount } from '@/features/pay/money'
 import { useSettings } from '@/features/settings/settings'
-import { Button, Card, Divider, Empty, Notice, Pill, Screen, SectionHeader, Text } from '@/features/ui/primitives'
+import { Button, Card, Divider, Empty, Footer, Notice, Pill, Screen, SectionHeader, Text } from '@/features/ui/primitives'
 import { radius, space, useTheme } from '@/features/ui/theme'
 import { TokenIcon } from '@/features/ui/token-icon'
 import { payErrorMessage } from '@/features/wallet/wallet-errors'
@@ -59,7 +59,7 @@ function Welcome() {
     </View>
     <View style={{ gap: space.md }}>
       {error ? <Notice tone="negative" title="Not connected" body={error} /> : null}
-      <SeekerConnectButton enabled={!busy} onPress={() => void start()} style={{ height: 56 }} testID="connect" />
+      <ConnectButton busy={busy} onPress={() => void start()} />
       <Button kind="secondary" title={practice ? 'Switch to real money' : 'Try it with practice money'} onPress={() => { setError(''); setNetwork(practice ? 'mainnet' : 'devnet') }} />
       <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>{practice ? 'Practice uses Solana devnet. Set your wallet app to Devnet first.' : 'Your keys stay in your wallet. PayOn never holds your money.'}</Text>
     </View>
@@ -110,9 +110,9 @@ function Balance({ address }: { address: string }) {
           </Pressable></View>)}</Card>
       </View>}
     </Screen>
-    <View style={{ position: 'absolute', left: space.xl, right: space.xl, bottom: insets.bottom + space.xl }}>
+    <Footer>
       <Button title="Scan to pay" icon={ScanLine} onPress={() => router.push('/scan' as Href)} style={{ height: 62 }} />
-    </View>
+    </Footer>
   </View>
 }
 
