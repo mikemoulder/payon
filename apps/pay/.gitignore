@@ -45,3 +45,8 @@ app-example
 # generated native folders
 /ios
 /android
+
+# Environment
+.env
+.env.*
+!.env.example

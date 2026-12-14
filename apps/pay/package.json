@@ -1,7 +1,7 @@
 {
-  "name": "expo-kit-minimal",
-  "displayName": "Expo Kit Minimal example",
-  "description": "A minimal template for building a Solana mobile app with Expo, React Native, and Solana Kit.",
+  "name": "@devpack/pay",
+  "displayName": "PayOn",
+  "description": "Pay any bill with any Solana token you hold; the seller receives exact USDC",
   "usecase": "Mobile",
   "keywords": [
     "expo",
@@ -9,43 +9,6 @@
     "react-native",
     "solana-kit"
   ],
-  "create-solana-dapp": {
-    "options": {
-      "keep-example": {
-        "default": true,
-        "description": "Keep the example account and network screens",
-        "group": "example",
-        "instructions": [
-          "Verify your Android development environment:",
-          "+npx -y solana-mobile@latest doctor",
-          "Build the Android app locally:",
-          "+{pm} run android",
-          "Remove the example code and start from a blank app:",
-          "+{pm} run reset-project"
-        ]
-      },
-      "reset-project": {
-        "description": "Start from a blank app instead of the example code",
-        "group": "example",
-        "instructions": [
-          "Verify your Android development environment:",
-          "+npx -y solana-mobile@latest doctor",
-          "Build the Android app locally:",
-          "+{pm} run android",
-          "Edit app/index.tsx to build your first screen.",
-          "Reach for the wallet with useSeekerWallet() from @/components/seeker-wallet-provider."
-        ],
-        "run": "reset-project -- --yes"
-      }
-    },
-    "skills": [
-      "https://github.com/solana-foundation/solana-dev-skill",
-      "https://github.com/solana-mobile/solana-mobile-dev-skill"
-    ],
-    "versions": {
-      "adb": "33.0.0"
-    }
-  },
   "main": "./index.js",
   "version": "1.0.0",
   "scripts": {
@@ -61,7 +24,6 @@
     "ios": "expo run:ios",
     "lint": "expo lint --fix",
     "lint:check": "expo lint",
-    "reset-project": "node ./scripts/reset-project.js",
     "start": "expo start",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -69,16 +31,16 @@
     "web": "expo start --web"
   },
   "dependencies": {
+    "@expo-google-fonts/inter": "^0.4.2",
     "@expo/metro-runtime": "~58.0.15",
     "@react-native-async-storage/async-storage": "2.2.0",
-    "@react-native-clipboard/clipboard": "^1.16.3",
-    "@rn-primitives/dropdown-menu": "^1.2.0",
     "@solana-mobile/seeker-connect-react-native": "^0.2.0",
-    "@solana-program/memo": "^0.15.0",
     "@solana/kit": "^8.4.0",
     "@tanstack/react-query": "^5.90.7",
     "@wallet-ui/react-native-kit": "^4.4.1",
-    "expo": "~58.0.20",
+    "expo": "~58.1.0",
+    "expo-camera": "~58.0.0",
+    "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.13",
     "expo-dev-client": "~58.0.16",
     "expo-font": "~58.0.10",
@@ -86,25 +48,31 @@
     "expo-image": "~58.0.17",
     "expo-linking": "~58.0.14",
     "expo-router": "~58.0.27",
+    "expo-secure-store": "~58.0.3",
     "expo-splash-screen": "~58.0.11",
     "expo-status-bar": "~58.0.4",
     "expo-symbols": "~58.0.4",
     "expo-system-ui": "~58.0.6",
-    "expo-web-browser": "~58.0.7",
+    "expo-web-browser": "~58.1.0",
     "js-base64": "^3.7.8",
+    "lucide-react-native": "^1.83.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "react-native": "0.88.0",
+    "react-native": "0.88.1",
     "react-native-gesture-handler": "~3.3.0",
     "react-native-get-random-values": "~1.11.0",
     "react-native-nitro-modules": "^0.36.5",
+    "react-native-qrcode-svg": "^6.3.15",
     "react-native-quick-base64": "^3.0.1",
     "react-native-quick-crypto": "^1.1.6",
     "react-native-reanimated": "4.7.1",
-    "react-native-safe-area-context": "~5.10.1",
+    "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.30.0",
+    "react-native-svg": "15.16.0",
+    "react-native-url-polyfill": "^2.0.0",
     "react-native-web": "~0.21.4",
-    "react-native-worklets": "0.13.0"
+    "react-native-worklets": "0.13.0",
+    "text-encoding": "^0.7.0"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
