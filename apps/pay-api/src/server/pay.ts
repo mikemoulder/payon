@@ -84,7 +84,8 @@ export async function walletView(address: string, network: Network) {
   const tokens = held.map((h, i) => {
     const liquidityUsd = depths[i]?.cashUsd ?? 0;
     return { mint: h.mint, symbol: h.symbol, name: h.name, image: images.get(h.mint)?.image ?? null, decimals: h.decimals, raw: h.raw.toString(),
-      valueUsd: h.valueUsd, liquidityUsd, change24h: null, spendableUsd: spendableUsd({ valueUsd: h.valueUsd, liquidityUsd, isUsdc: h.mint === USDC.mainnet }) };
+      // USDC needs no market: it is what the seller receives.
+      valueUsd: h.valueUsd, liquidityUsd: h.mint === USDC.mainnet ? null : liquidityUsd, change24h: null, spendableUsd: spendableUsd({ valueUsd: h.valueUsd, liquidityUsd, isUsdc: h.mint === USDC.mainnet }) };
   });
   return { network, perUsd, totalUsd: tokens.reduce((sum, t) => sum + t.valueUsd, 0), spendableUsd: tokens.reduce((sum, t) => sum + t.spendableUsd, 0), sol: chain.lamports.toString(), tokens };
 }
@@ -100,7 +101,9 @@ async function value(wallet: PublicKey, chain: Chain): Promise<Holding[]> {
   return owned.flatMap(([mint, raw]): Holding[] => {
     const market = prices.get(mint), decimals = chain.decimals.get(mint);
     if (!market || decimals === undefined) return [];
-    return [{ mint, symbol: mint === SOL ? "SOL" : market.symbol, name: mint === SOL ? "Solana" : market.name, decimals, raw, priceUsd: market.priceUsd, valueUsd: (Number(raw) / 10 ** decimals) * market.priceUsd }];
+    // CoinGecko's on-chain price for USDC itself is sometimes empty. It is the money sellers are paid in, so it counts as a dollar.
+    const priceUsd = mint === USDC.mainnet ? market.priceUsd || 1 : market.priceUsd;
+    return [{ mint, symbol: mint === SOL ? "SOL" : market.symbol, name: mint === SOL ? "Solana" : market.name, decimals, raw, priceUsd, valueUsd: (Number(raw) / 10 ** decimals) * priceUsd }];
   }).sort((a, b) => b.valueUsd - a.valueUsd);
 }
 
@@ -163,6 +166,9 @@ export async function payOptions(token: string, address: string) {
     ...results.flatMap((r) => "refusal" in r ? [r.refusal] : []),
     ...small.map((h): Refusal => ({ mint: h.mint, symbol: h.symbol, name: h.name, image: null, valueUsd: h.valueUsd, code: "balance", reason: `You have $${h.valueUsd.toFixed(2)} of it, less than this bill.` })),
   ];
+  const listed = [...options, ...refusals];
+  const logos = bill.network === "mainnet" && listed.length ? await markets(listed.map((t) => t.mint)).catch(() => null) : null;
+  for (const token of listed) token.image ??= logos?.get(token.mint)?.image ?? null;
   const feeNeeded = networkCost(sellerUsdc === null);
   return { options, refusals, checked: results.length, fee: { lamports: feeNeeded.toString(), opensSellerAccount: sellerUsdc === null, enough: chain.lamports >= feeNeeded }, quotedAt: Date.now() };
 }

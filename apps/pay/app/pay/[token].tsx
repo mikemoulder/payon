@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as Haptics from 'expo-haptics'
 import { type Href, useLocalSearchParams, useRouter } from 'expo-router'
-import { Check, ChevronDown, CircleCheck, Clock, ShieldX } from 'lucide-react-native'
-import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, View } from 'react-native'
-import Animated, { ZoomIn } from 'react-native-reanimated'
+import { ChevronDown, CircleCheck, Clock, ShieldX } from 'lucide-react-native'
+import { type ComponentRef, useEffect, useRef, useState } from 'react'
+import { ActivityIndicator, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
+import Animated, { SlideInUp, useAnimatedStyle, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ConnectButton } from '@/components/connect-button'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
@@ -13,8 +13,10 @@ import { type Paid, remember } from '@/features/pay/history'
 import { compactUsd, fiat, tokenAmount } from '@/features/pay/money'
 import { ReceiptCard } from '@/features/pay/receipt-card'
 import { useSettings } from '@/features/settings/settings'
-import { Button, Card, Divider, Empty, Footer, Loading, Notice, Pill, Screen, Text } from '@/features/ui/primitives'
-import { space, useTheme } from '@/features/ui/theme'
+import { Note } from '@/features/ui/note'
+import { Pocket } from '@/features/ui/pocket'
+import { Button, Card, Divider, Empty, Loading, Notice, Pill, Screen, Text } from '@/features/ui/primitives'
+import { noteInk, space, useTheme } from '@/features/ui/theme'
 import { TokenIcon } from '@/features/ui/token-icon'
 import { TopBar } from '@/features/ui/top-bar'
 import { online } from '@/features/wallet/after-wallet'
@@ -31,10 +33,10 @@ export default function Pay() {
   // The bill decides which money is used, so a practice bill can never spend real tokens.
   useEffect(() => { if (billNetwork && billNetwork !== network) setNetwork(billNetwork) }, [billNetwork, network, setNetwork])
 
-  if (state.isError) return <Screen tabs={false}><TopBar title="Bill" /><Notice tone="negative" title="This bill did not open" body={state.error instanceof ApiError ? state.error.message : 'Check your connection and try again.'} action={<Button size="md" kind="secondary" title="Try again" onPress={() => void state.refetch()} style={{ marginTop: space.sm }} />} /></Screen>
+  if (state.isError) return <Screen><TopBar title="Bill" /><Notice tone="negative" title="This bill did not open" body={state.error instanceof ApiError ? state.error.message : 'Check your connection and try again.'} action={<Button size="md" kind="secondary" title="Try again" onPress={() => void state.refetch()} style={{ marginTop: space.sm }} />} /></Screen>
   if (!state.data || billNetwork !== network) return <Loading />
-  if (state.data.status === 'expired') return <Screen tabs={false}><TopBar title="Bill" /><Empty icon={Clock} title="This bill has expired" body="Exchange rates move, so a bill lasts 15 minutes. Ask the seller for a new one." /></Screen>
-  if (state.data.status !== 'open') return <Screen tabs={false}><TopBar title="Bill" /><Empty icon={CircleCheck} title="This bill is already paid" body="You do not need to pay it again." /></Screen>
+  if (state.data.status === 'expired') return <Screen><TopBar title="Bill" /><Empty icon={Clock} title="This bill has expired" body="Exchange rates move, so a bill lasts 15 minutes. Ask the seller for a new one." /></Screen>
+  if (state.data.status !== 'open') return <Screen><TopBar title="Bill" /><Empty icon={CircleCheck} title="This bill is already paid" body="You do not need to pay it again." /></Screen>
   return <Checkout token={token} bill={state.data.bill} />
 }
 
@@ -104,16 +106,12 @@ function Checkout({ token, bill }: { token: string; bill: Bill }) {
     } finally { busy.current = false }
   }
 
-  if (step === 'done' && paid) return <Screen tabs={false} style={{ paddingTop: insets.top + space.xxl }}>
-    <View style={{ alignItems: 'center', gap: space.lg }}>
-      <Animated.View entering={ZoomIn.springify().damping(13)} style={{ width: 104, height: 104, borderRadius: 52, backgroundColor: theme.positive, alignItems: 'center', justifyContent: 'center' }}><Check size={54} color="#fff" strokeWidth={3} /></Animated.View>
-      <View style={{ alignItems: 'center', gap: 4 }}><Text variant="bodyStrong" tone="secondary">{bill.label} received</Text><Text variant="display" numeric adjustsFontSizeToFit numberOfLines={1}>{price}</Text>{practice && <Pill label="Practice money" tone="pending" align="center" />}</View>
-    </View>
-    <ReceiptCard paid={paid} />
+  if (step === 'done' && paid) return <Screen style={{ paddingTop: insets.top }}>
+    <Animated.View entering={SlideInUp.duration(620)}><ReceiptCard paid={paid} /></Animated.View>
     <Button title="Done" onPress={() => router.dismissTo('/' as Href)} />
   </Screen>
 
-  if (step === 'unknown') return <Screen tabs={false}><TopBar title={bill.label} />
+  if (step === 'unknown') return <Screen><TopBar title={bill.label} />
     <Notice tone="pending" title="Still waiting for the network" body="Your payment was signed but is not confirmed yet. Do not pay again until you have checked the bill." />
     <Button title="Check the bill" onPress={() => { setStep('confirming'); void settle(pick, 30).then((ok) => { if (!ok) setStep('unknown') }) }} />
     <Button kind="secondary" title="Close" onPress={() => router.dismissTo('/' as Href)} />
@@ -121,13 +119,17 @@ function Checkout({ token, bill }: { token: string; bill: Bill }) {
 
   if (step !== 'choose') {
     const words: Record<string, [string, string]> = { preparing: ['Checking the price', 'Doing a test run before your wallet opens'], signing: ['Approve in your wallet', 'Your wallet shows what leaves your account'], sending: ['Sending the payment', 'Keep PayOn open'], confirming: ['Confirming on Solana', 'This usually takes a few seconds'] }
-    return <View accessibilityLiveRegion="polite" style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg, padding: space.xxl, backgroundColor: theme.background }}>
-      <ActivityIndicator size="large" color={theme.ink} /><Text variant="title" style={{ marginTop: space.md }}>{words[step][0]}</Text><Text variant="body" tone="secondary" style={{ textAlign: 'center' }}>{words[step][1]}</Text>
+    return <View accessibilityLiveRegion="polite" style={{ flex: 1, backgroundColor: theme.background }}>
+      {pick && <HandOver option={pick} step={step} label={bill.label} />}
+      <View style={{ alignItems: 'center', gap: space.sm, paddingHorizontal: space.xxl, paddingBottom: insets.bottom + 90 }}>
+        <Text variant="title" style={{ textAlign: 'center' }}>{words[step][0]}</Text><Text variant="body" tone="secondary" style={{ textAlign: 'center' }}>{words[step][1]}</Text>
+        <ActivityIndicator color={theme.action} style={{ marginTop: space.md }} />
+      </View>
     </View>
   }
 
   return <View style={{ flex: 1, backgroundColor: theme.background }}>
-    <Screen tabs={false} style={{ paddingBottom: insets.bottom + 130 }}>
+    <Screen style={{ paddingBottom: insets.bottom + 150 }}>
       <TopBar title={bill.label} />
       <View style={{ alignItems: 'center', gap: 6 }}>
         <Text variant="display" numeric adjustsFontSizeToFit numberOfLines={1}>{price}</Text>
@@ -136,40 +138,30 @@ function Checkout({ token, bill }: { token: string; bill: Bill }) {
       </View>
       {error ? <Notice tone="negative" title="Not paid" body={error} /> : null}
       {!account && <View style={{ gap: space.md }}><Text variant="body" tone="secondary" style={{ textAlign: 'center' }}>Connect a wallet to see what you can pay with.</Text><ConnectButton onPress={() => { setError(''); connect().catch((cause) => setError(payErrorMessage(cause, practice))) }} /></View>}
-      {account && choices.isLoading && <Card style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xxl }}><ActivityIndicator color={theme.ink} /><Text variant="bodyStrong">Comparing your tokens</Text><Text variant="callout" tone="secondary" style={{ textAlign: 'center' }}>Price, liquidity and recent trades</Text></Card>}
+      {account && choices.isLoading && <Card style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xxl }}><ActivityIndicator color={theme.action} /><Text variant="bodyStrong">Comparing your tokens</Text><Text variant="callout" tone="secondary" style={{ textAlign: 'center' }}>Price, liquidity and recent trades</Text></Card>}
       {account && choices.isError && !choices.data && <Notice tone="negative" title="Your tokens did not load" body={payErrorMessage(choices.error, practice).replace('before the payment was sent. Nothing was spent. ', 'while reading prices. ')} action={<Button size="md" kind="secondary" title="Try again" onPress={() => void choices.refetch()} style={{ marginTop: space.sm }} />} />}
       {choices.data && <Choices data={choices.data} bill={bill} pick={pick} onPick={setChosen} showRefused={showRefused} onToggle={() => setShowRefused((v) => !v)} practice={practice} />}
     </Screen>
-    {pick && choices.data && <Footer>
+    {pick && choices.data && <Pocket>
       <Button title={`Pay ${price} with ${pick.symbol}`} disabled={!choices.data.fee.enough} onPress={() => void pay(pick)} style={{ height: 62 }} />
-    </Footer>}
+    </Pocket>}
   </View>
 }
 
 function Choices({ data, bill, pick, onPick, showRefused, onToggle, practice }: { data: Options; bill: Bill; pick?: Option; onPick: (mint: string) => void; showRefused: boolean; onToggle: () => void; practice: boolean }) {
   const theme = useTheme()
-  const best = data.options[0]
   const perUsd = bill.rate
   const fee = (Number(data.fee.lamports) / 1e9).toFixed(data.fee.opensSellerAccount ? 4 : 5)
   return <>
     {!data.options.length && <Notice tone="pending" title={practice ? 'You need test USDC' : 'Nothing in this wallet can pay this bill'} body={practice ? 'Get free devnet USDC at faucet.circle.com, then come back.' : 'Below is what PayOn checked and why each token was refused.'} />}
     {!data.fee.enough && <Notice tone="pending" title="Add a little SOL" body={`This payment needs about ${fee} SOL for network costs.`} />}
-    {pick && <Card padded={false}>{data.options.map((option, index) => {
-      const selected = option.mint === pick.mint
-      return <View key={option.mint}>{index > 0 && <Divider inset={70} />}
-        <Pressable accessibilityRole="radio" accessibilityState={{ checked: selected }} onPress={() => { void Haptics.selectionAsync().catch(() => undefined); onPick(option.mint) }} style={({ pressed }) => ({ padding: space.lg, gap: space.md, backgroundColor: pressed ? theme.sunken : 'transparent' })}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-            <TokenIcon image={option.image} symbol={option.symbol} />
-            <View style={{ flex: 1, gap: 3 }}><Text variant="headline" numberOfLines={1}>{option.symbol}</Text>{option.mint === best.mint && data.options.length > 1 && <Pill label="Best for this bill" tone="positive" />}</View>
-            <View style={{ alignItems: 'flex-end' }}><Text variant="bodyStrong" numeric>{tokenAmount(option.expected, option.decimals)}</Text><Text variant="callout" tone="secondary">{cost(option.cost)}</Text></View>
-            <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: selected ? 0 : 2, borderColor: theme.hairline, backgroundColor: selected ? theme.ink : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{selected && <Check size={15} color={theme.inverse} strokeWidth={3} />}</View>
-          </View>
-          {selected && option.liquidityUsd !== null && <View style={{ gap: 6, paddingLeft: 54 }}>
-            <Text variant="callout" tone="secondary">{compactUsd(option.liquidityUsd)} of real money in its pools, and {option.tradesLastHour} trades in the last hour.</Text>
-            <Text variant="callout" tone="secondary">You will never pay more than {tokenAmount(option.maximum, option.decimals)} {option.symbol}.</Text>
-          </View>}
-        </Pressable></View>
-    })}</Card>}
+    {pick && <Notes options={data.options} pick={pick} onPick={onPick} />}
+    {pick && <View style={{ gap: space.md }}>
+      <Fact label="The most you could pay" value={`${tokenAmount(pick.maximum, pick.decimals)} ${pick.symbol}`} />
+      <Fact label="Against the market price" value={cost(pick.cost)} />
+      {pick.liquidityUsd !== null && <Fact label="Real money in its pools" value={compactUsd(pick.liquidityUsd)} />}
+      {pick.tradesLastHour !== null && <Fact label="Trades in the last hour" value={pick.tradesLastHour.toLocaleString('en')} />}
+    </View>}
     {data.refusals.length > 0 && <View style={{ gap: space.md }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: showRefused || !data.options.length }} onPress={onToggle} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
         <ShieldX size={18} color={theme.secondary} /><Text variant="bodyStrong" tone="secondary" style={{ flex: 1 }}>{data.refusals.length === 1 ? '1 token' : `${data.refusals.length} tokens`} PayOn would not use</Text>{data.options.length > 0 && <ChevronDown size={18} color={theme.secondary} style={{ transform: [{ rotate: showRefused ? '180deg' : '0deg' }] }} />}
@@ -181,6 +173,54 @@ function Choices({ data, bill, pick, onPick, showRefused, onToggle, practice }: 
     </View>}
     <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>{`Network costs about ${fee} SOL${data.fee.opensSellerAccount ? ', which includes opening the seller’s USDC account' : ''}. Data by CoinGecko API.`}</Text>
   </>
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.lg }}><Text variant="body" tone="secondary">{label}</Text><Text variant="bodyStrong" numeric style={{ flexShrink: 1, textAlign: 'right' }}>{value}</Text></View>
+}
+
+/** The notes this bill can be paid with, best first. Swipe or touch one to choose it. */
+function Notes({ options, pick, onPick }: { options: Option[]; pick: Option; onPick: (mint: string) => void }) {
+  const { width } = useWindowDimensions()
+  const list = useRef<ComponentRef<typeof ScrollView>>(null)
+  const note = options.length > 1 ? width - space.xl * 2 - 36 : width - space.xl * 2, step = note + space.md
+  function choose(index: number) {
+    const option = options[Math.max(0, Math.min(options.length - 1, index))]
+    if (option.mint === pick.mint) return
+    void Haptics.selectionAsync().catch(() => undefined)
+    onPick(option.mint)
+  }
+  return <ScrollView ref={list} horizontal showsHorizontalScrollIndicator={false} snapToInterval={step} decelerationRate="fast" accessibilityRole="radiogroup" style={{ marginHorizontal: -space.xl }} contentContainerStyle={{ paddingHorizontal: space.xl, gap: space.md }}
+    onMomentumScrollEnd={(event) => choose(Math.round(event.nativeEvent.contentOffset.x / step))}>
+    {options.map((option, index) => {
+      const colors = noteInk(option.symbol, option.mint), selected = option.mint === pick.mint
+      return <Pressable key={option.mint} accessibilityRole="radio" accessibilityState={{ checked: selected }} onPress={() => { choose(index); list.current?.scrollTo({ x: index * step }) }} style={{ width: note }}>
+        <Note mint={option.mint} symbol={option.symbol} image={option.image} title="" detail={option.name} height={190}>
+          {index === 0 && options.length > 1 && <Text variant="callout" style={{ color: colors.ink }}>Best for this bill</Text>}
+          <Text variant="display" numeric numberOfLines={1} adjustsFontSizeToFit style={{ color: colors.ink, fontSize: 38, lineHeight: 46 }}>{tokenAmount(option.expected, option.decimals)}</Text>
+        </Note>
+      </Pressable>
+    })}
+  </ScrollView>
+}
+
+const handed = { preparing: 0.06, signing: 0.3, sending: 0.66, confirming: 0.9 } as Record<Step, number>
+
+/** The note goes across the counter as the payment moves: held while the wallet is asked, gone once it is sent. */
+function HandOver({ option, step, label }: { option: Option; step: Step; label: string }) {
+  const theme = useTheme()
+  const insets = useSafeAreaInsets()
+  const colors = noteInk(option.symbol, option.mint), height = 190, given = handed[step] ?? 0
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateY: withTiming(-given * height, { duration: 700 }) }] }), [given])
+  return <View style={{ flex: 1, justifyContent: 'center', paddingTop: insets.top, paddingHorizontal: space.xxl }}>
+    <Text variant="bodyStrong" tone="secondary" style={{ textAlign: 'center', marginBottom: space.md }}>{label}</Text>
+    <View style={{ height: 12, marginHorizontal: -space.sm, borderRadius: 6, backgroundColor: theme.sunken, borderBottomWidth: 2, borderBottomColor: theme.stitch }} />
+    <View style={{ height: height + 8, overflow: 'hidden' }}>
+      <Animated.View style={slide}><Note mint={option.mint} symbol={option.symbol} image={option.image} title="" detail={option.name} height={height}>
+        <Text variant="display" numeric numberOfLines={1} adjustsFontSizeToFit style={{ color: colors.ink, fontSize: 38, lineHeight: 46 }}>{tokenAmount(option.expected, option.decimals)}</Text>
+      </Note></Animated.View>
+    </View>
+  </View>
 }
 
 /** The swap's cost against CoinGecko's price. A small negative means the route beats the quoted price. */

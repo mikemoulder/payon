@@ -1,72 +1,57 @@
-import { useColorScheme } from 'react-native'
-
 /**
- * PayOn's two themes: off-white and black, no blue. Green is reserved for verified money in,
- * amber for anything waiting on the chain, red for review and errors.
+ * PayOn is a leather wallet. The ground is oxblood leather, the main action is marigold, and everything that stands
+ * for money (a token's note, a receipt) is paper lying on it. There is one theme: a wallet looks the same at night.
  */
-const light = {
-  scheme: 'light' as 'light' | 'dark',
-  background: '#F5F4F0',
-  surface: '#FFFFFF',
-  raised: '#FFFFFF',
-  sunken: '#ECEBE6',
-  ink: '#0B0B0C',
-  secondary: '#6A6A70',
-  tertiary: '#9C9CA3',
-  hairline: 'rgba(11, 11, 12, 0.08)',
-  inverse: '#FFFFFF',
-  hero: '#0B0B0C',
-  heroInk: '#FFFFFF',
-  heroMuted: 'rgba(255, 255, 255, 0.62)',
-  heroChip: 'rgba(255, 255, 255, 0.12)',
-  positive: '#178A4C',
-  positiveSoft: '#E3F3E9',
-  pending: '#A86A0C',
-  pendingSoft: '#FBF0DC',
-  negative: '#C2362F',
-  negativeSoft: '#FBE6E4',
-  shadow: '#000000',
+const leather = {
+  background: '#4B0F1F',
+  surface: '#5C1A2C',
+  raised: '#6B2437',
+  sunken: '#3A0A17',
+  stitch: '#A9586B',
+  ink: '#FFEFE4',
+  secondary: '#DDB2B4',
+  tertiary: '#C0929A',
+  hairline: 'rgba(255, 239, 228, 0.13)',
+  action: '#FFB938',
+  inverse: '#3A0A17',
+  paper: '#FFF8F1',
+  paperInk: '#34121B',
+  paperMuted: '#80616A',
+  paperLine: '#E4D2CB',
+  positive: '#9BE3AE',
+  positiveSoft: 'rgba(155, 227, 174, 0.16)',
+  pending: '#FFC85C',
+  pendingSoft: 'rgba(255, 200, 92, 0.15)',
+  negative: '#FFAA98',
+  negativeSoft: 'rgba(255, 170, 152, 0.16)',
 }
 
-const dark: typeof light = {
-  scheme: 'dark',
-  background: '#000000',
-  surface: '#111113',
-  raised: '#18181B',
-  sunken: '#1E1E22',
-  ink: '#F5F5F3',
-  secondary: '#A3A3A9',
-  tertiary: '#6C6C73',
-  hairline: 'rgba(255, 255, 255, 0.09)',
-  inverse: '#0B0B0C',
-  hero: '#161618',
-  heroInk: '#FFFFFF',
-  heroMuted: 'rgba(255, 255, 255, 0.58)',
-  heroChip: 'rgba(255, 255, 255, 0.09)',
-  positive: '#3CCB7F',
-  positiveSoft: 'rgba(60, 203, 127, 0.14)',
-  pending: '#F0B44C',
-  pendingSoft: 'rgba(240, 180, 76, 0.14)',
-  negative: '#FF6A61',
-  negativeSoft: 'rgba(255, 106, 97, 0.14)',
-  shadow: '#000000',
-}
-
-export type Palette = typeof light
+export type Palette = typeof leather
 
 export const fonts = {
-  regular: 'Inter_400Regular',
-  medium: 'Inter_500Medium',
-  semibold: 'Inter_600SemiBold',
-  bold: 'Inter_700Bold',
+  regular: 'FamiljenGrotesk_400Regular',
+  medium: 'FamiljenGrotesk_500Medium',
+  semibold: 'FamiljenGrotesk_600SemiBold',
+  bold: 'FamiljenGrotesk_700Bold',
+  /** Amounts and names, stamped like the figures on a banknote. */
+  stamp: 'Anybody_800ExtraBold',
 }
 
-export const radius = { sm: 10, md: 14, lg: 20, xl: 28, pill: 999 }
+export const radius = { sm: 8, md: 14, lg: 20, pill: 999 }
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 28 }
 
-/** Height of the floating tab bar, without the safe-area inset under it. */
-export const tabBarHeight = 68
+export const useTheme = (): Palette => leather
 
-export function useTheme(): Palette {
-  return useColorScheme() === 'dark' ? dark : light
+export type NoteInk = { paper: string; band: string; line: string; ink: string }
+const hues: Record<string, [hue: number, saturation: number]> = {
+  SOL: [266, 78], USDC: [212, 82], USDT: [165, 52], BONK: [27, 92], JUP: [96, 55], WIF: [345, 62], SKR: [186, 48], PYTH: [250, 60], RAY: [222, 70], TRUMP: [46, 80], PENGU: [200, 75],
 }
+/** Each token prints its own colour of note. Known tokens use their brand's hue; any other always gets the same one, from its address. */
+export function noteInk(symbol: string, mint: string): NoteInk {
+  let seed = 7
+  for (const letter of mint) seed = (seed * 31 + letter.charCodeAt(0)) % 3600
+  const [h, s] = hues[symbol.replace(/[^A-Za-z]/g, '').toUpperCase()] ?? [seed / 10, 58]
+  return { paper: `hsl(${h}, ${s}%, 83%)`, band: `hsl(${h}, ${s}%, 74%)`, line: `hsl(${h}, ${Math.round(s * 0.7)}%, 52%)`, ink: `hsl(${h}, ${Math.round(s * 0.75)}%, 17%)` }
+}
+/** A token PayOn would not pay with: a worn note that has lost its colour. */
+export const wornInk: NoteInk = { paper: '#74404D', band: '#804B58', line: '#A66F7B', ink: '#FFE3DA' }

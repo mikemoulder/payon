@@ -1,4 +1,5 @@
-import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, useFonts } from '@expo-google-fonts/inter'
+import { Anybody_800ExtraBold } from '@expo-google-fonts/anybody'
+import { FamiljenGrotesk_400Regular, FamiljenGrotesk_500Medium, FamiljenGrotesk_600SemiBold, FamiljenGrotesk_700Bold, useFonts } from '@expo-google-fonts/familjen-grotesk'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import 'react-native-reanimated'
@@ -10,7 +11,7 @@ import { useTheme } from '@/features/ui/theme'
 export const unstable_settings = { initialRouteName: 'index' }
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold })
+  const [fontsLoaded, fontError] = useFonts({ Anybody_800ExtraBold, FamiljenGrotesk_400Regular, FamiljenGrotesk_500Medium, FamiljenGrotesk_600SemiBold, FamiljenGrotesk_700Bold })
   return <AppProviders>{fontsLoaded || fontError ? <Navigator /> : <Loading />}</AppProviders>
 }
 
@@ -26,6 +27,6 @@ function Navigator() {
       <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="receipt/[signature]" options={{ animation: 'slide_from_bottom' }} />
     </Stack>
-    <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
+    <StatusBar style="light" />
   </>
 }

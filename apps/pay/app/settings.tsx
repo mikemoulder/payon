@@ -12,7 +12,7 @@ export default function Settings() {
   const { account, disconnect } = useSeekerWallet()
   const { currency, network, setCurrency, setNetwork } = useSettings()
   const tick = <Check size={20} color={theme.positive} strokeWidth={2.6} />
-  return <Screen tabs={false}>
+  return <Screen>
     <TopBar title="Settings" />
     <Group title="Show my money in">
       {currencies.map((item, index) => <Row choice key={item.code} label={item.name} value={item.symbol} trailing={item.code === currency ? tick : undefined} onPress={item.code === currency ? undefined : () => setCurrency(item.code)} last={index === currencies.length - 1} />)}
