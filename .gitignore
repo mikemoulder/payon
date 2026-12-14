@@ -63,3 +63,6 @@ Thumbs.db
 # local hackathon workflow settings
 hackathon.yml
 .vercel
+
+# Local chain test output
+.run/

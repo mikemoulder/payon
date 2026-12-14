@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start -p 3010",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/*.test.ts"
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:chain": "scripts/local-chain/run.sh"
   },
   "dependencies": {
     "@solana/web3.js": "1.99.0",
