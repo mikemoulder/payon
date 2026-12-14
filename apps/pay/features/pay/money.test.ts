@@ -23,13 +23,13 @@ describe('money', () => {
 })
 
 describe('billToken', () => {
-  const origin = 'https://payon-app.vercel.app', token = 'A'.repeat(120)
+  const origin = 'https://paywithpayon.vercel.app', token = 'A'.repeat(120)
   it('reads a PayOn bill', () => {
     expect(billToken(`${origin}/b/${token}`, origin)).toBe(token)
     expect(billToken(` payon-app://pay/${token} `, origin)).toBe(token)
   })
   it('refuses any other address', () => {
-    expect(billToken(`https://payon-app.vercel.app.evil.com/b/${token}`, origin)).toBeNull()
+    expect(billToken(`https://paywithpayon.vercel.app.evil.com/b/${token}`, origin)).toBeNull()
     expect(billToken(`https://evil.com/b/${token}`, origin)).toBeNull()
     expect(billToken(`${origin}/b/short`, origin)).toBeNull()
     expect(billToken(`solana:${token}`, origin)).toBeNull()

@@ -62,3 +62,4 @@ Thumbs.db
 
 # local hackathon workflow settings
 hackathon.yml
+.vercel

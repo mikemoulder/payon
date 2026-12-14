@@ -4,12 +4,12 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "env": { "EXPO_PUBLIC_API_ORIGIN": "https://payon-app.vercel.app" },
+      "env": { "EXPO_PUBLIC_API_ORIGIN": "https://paywithpayon.vercel.app" },
       "android": { "buildType": "apk" }
     },
     "preview": {
       "distribution": "internal",
-      "env": { "EXPO_PUBLIC_API_ORIGIN": "https://payon-app.vercel.app" },
+      "env": { "EXPO_PUBLIC_API_ORIGIN": "https://paywithpayon.vercel.app" },
       "android": { "buildType": "apk" }
     },
     "dappstore": {

@@ -4,7 +4,7 @@ import { createSolanaDevnet, createSolanaMainnet, type SolanaCluster } from '@wa
 export type Network = 'mainnet' | 'devnet'
 
 /** PayOn's backend. It holds the CoinGecko and RPC keys, so none of them ship in the app. */
-export const apiOrigin = (process.env.EXPO_PUBLIC_API_ORIGIN ?? 'https://payon-app.vercel.app').replace(/\/$/, '')
+export const apiOrigin = (process.env.EXPO_PUBLIC_API_ORIGIN ?? 'https://paywithpayon.vercel.app').replace(/\/$/, '')
 
 export const identity: DappIdentity = { name: 'PayOn', uri: apiOrigin }
 
