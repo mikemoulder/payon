@@ -1,0 +1,39 @@
+@import "tailwindcss";
+/* Adapted from Hubit (github.com/mikemoulder/Hubit, MIT): white ground, one deep ink, square corners, surfaces told apart by tone. */
+@theme inline {
+  --color-bg: #ffffff; --color-surface: #f4f5f2; --color-surface-2: #eaece6; --color-surface-3: #dcdfd6;
+  --color-ink: #17251d; --color-ink-fg: #e3ecd2; --color-muted: #56635a; --color-danger: #9b1c2e; --color-ok: #1f6b43;
+  --font-sans: var(--font-tiktok), ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+}
+:root { --margin: clamp(16px, 2.2vw, 32px); --ease: cubic-bezier(0.22, 1, 0.36, 1); }
+@layer base {
+  html { scroll-behavior: smooth; }
+  body { background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); font-size: 16px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+  .display { font-weight: 800; font-stretch: 150%; font-variation-settings: "wdth" 150; text-transform: uppercase; letter-spacing: -0.01em; line-height: 1; }
+  :where(a, button, input, select):focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+  button, select { cursor: pointer; }
+  ::selection { background: var(--color-ink); color: var(--color-ink-fg); }
+}
+@layer components {
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 48px; padding: 0 1.5rem; background: var(--color-ink); color: var(--color-ink-fg); font-weight: 600; transition: transform 140ms var(--ease), background-color 180ms ease; }
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-invert { background: var(--color-ink-fg); color: var(--color-ink); }
+  .btn-soft { background: var(--color-surface-2); color: var(--color-ink); }
+  .link-line { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 0.2em; transition: text-decoration-color 180ms ease; }
+  .photo { background: #f1f1ef; overflow: hidden; }
+  .photo img { width: 100%; height: 100%; object-fit: cover; transition: transform 700ms var(--ease); }
+  .scroller { scrollbar-width: none; overflow-x: auto; }
+  .chip { min-height: 44px; min-width: 48px; padding: 0 0.75rem; display: inline-flex; align-items: center; justify-content: center; background: var(--color-surface-2); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .chip[aria-pressed="true"], .chip[aria-current="true"], .chip[aria-current="page"] { background: var(--color-ink); color: var(--color-ink-fg); }
+  .chip:disabled { text-decoration: line-through; color: var(--color-muted); opacity: 0.55; }
+  @media (hover: hover) and (pointer: fine) {
+    .btn:not(:disabled):hover { background: #2b4235; }
+    .btn-invert:not(:disabled):hover { background: #f1f7e4; }
+    .btn-soft:not(:disabled):hover { background: var(--color-surface-3); }
+    .link-line:hover { text-decoration-color: currentColor; }
+    a:hover > .photo img { transform: scale(1.03); }
+  }
+}
+.qr svg { display: block; width: 100%; height: auto; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; } }
