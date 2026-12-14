@@ -5,20 +5,10 @@ import {
   SeekerSignInResult,
   StoredAuthorization,
 } from '@solana-mobile/seeker-connect-react-native'
-import {
-  Address,
-  appendTransactionMessageInstructions,
-  compileTransaction,
-  createTransactionMessage,
-  getBase58Decoder,
-  getTransactionEncoder,
-  Instruction,
-  pipe,
-  setTransactionMessageFeePayer,
-  setTransactionMessageLifetimeUsingBlockhash,
-} from '@solana/kit'
+import type { Address } from '@solana/kit'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Client, createDefaultClient, SolanaCluster } from '@wallet-ui/react-native-kit'
+import type { SolanaCluster } from '@wallet-ui/react-native-kit'
+import { Base64 } from 'js-base64'
 import { createContext, PropsWithChildren, useContext, useMemo } from 'react'
 
 export interface SeekerWalletAccount {
@@ -29,11 +19,13 @@ export interface SeekerWalletAccount {
 export interface SeekerWalletContextValue {
   account?: SeekerWalletAccount
   chain: string
-  client: Client
   connect: () => Promise<SeekerWalletAccount>
   disconnect: () => Promise<void>
   identity: DappIdentity
-  sendTransactions: (instructions: Instruction[]) => Promise<string>
+  /** Signs without sending. PayOn's server sends it, so a lost connection can be retried with the same bytes. */
+  signTransaction: (base64: string) => Promise<string>
+  /** False until the last wallet connection has been looked up. */
+  restored: boolean
   signIn: (payload?: SeekerSignInPayload) => Promise<SeekerSignInResult>
   signMessages: (message: Uint8Array) => Promise<Uint8Array>
 }
@@ -52,7 +44,7 @@ export function SeekerWalletProvider({
   const chain = cluster.id
   const queryClient = useQueryClient()
   const queryKey = useMemo(() => ['seeker-authorization', chain], [chain])
-  const { data: authorization } = useQuery({
+  const { data: authorization, isFetched } = useQuery({
     queryKey,
     queryFn: async () => {
       await SeekerConnect.configure({ chain, identity })
@@ -60,7 +52,6 @@ export function SeekerWalletProvider({
       return restored?.chain === chain ? restored : null
     },
   })
-  const client = useMemo(() => createDefaultClient(cluster), [cluster])
 
   const value = useMemo<SeekerWalletContextValue>(() => {
     const account = toAccount(authorization)
@@ -83,7 +74,6 @@ export function SeekerWalletProvider({
     return {
       account,
       chain,
-      client,
       async connect() {
         const next = await (await seeker()).connect()
         await setAuthorization(next)
@@ -94,19 +84,11 @@ export function SeekerWalletProvider({
         await setAuthorization(null)
       },
       identity,
-      async sendTransactions(instructions) {
-        const { address } = connected()
-        const { value: latestBlockhash } = await client.rpc.getLatestBlockhash().send()
-        const transaction = pipe(
-          createTransactionMessage({ version: 0 }),
-          (message) => setTransactionMessageFeePayer(address, message),
-          (message) => setTransactionMessageLifetimeUsingBlockhash(latestBlockhash, message),
-          (message) => appendTransactionMessageInstructions(instructions, message),
-          compileTransaction,
-        )
-        const payload = new Uint8Array(getTransactionEncoder().encode(transaction))
-        const [signature] = await (await seeker()).signAndSendTransactions([payload])
-        return getBase58Decoder().decode(signature)
+      restored: isFetched,
+      async signTransaction(base64) {
+        connected()
+        const [signed] = await (await seeker()).signTransactions([Base64.toUint8Array(base64)])
+        return Base64.fromUint8Array(signed)
       },
       async signIn(payload) {
         const client = await seeker()
@@ -120,7 +102,7 @@ export function SeekerWalletProvider({
         return signed
       },
     }
-  }, [authorization, chain, client, identity, queryClient, queryKey])
+  }, [authorization, chain, identity, isFetched, queryClient, queryKey])
 
   return <SeekerWalletContext.Provider value={value}>{children}</SeekerWalletContext.Provider>
 }
