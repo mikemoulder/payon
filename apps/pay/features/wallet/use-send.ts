@@ -10,9 +10,9 @@ import { payErrorMessage } from './wallet-errors'
 export type SendStep = 'idle' | 'preparing' | 'signing' | 'sending' | 'done' | 'unknown'
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** Build on PayOn's server, sign in the wallet, then PayOn's server sends it and watches it land. Used by sends and swaps. */
+/** Build on PayOn's server, then the wallet signs and sends it, and PayOn watches it land. Used by sends and swaps. */
 export function useSend() {
-  const { account, signTransaction } = useMobileWallet()
+  const { account, signAndSend } = useMobileWallet()
   const { network } = useSettings()
   const queryClient = useQueryClient()
   const [step, setStep] = useState<SendStep>('idle')
@@ -38,12 +38,10 @@ export function useSend() {
       setStep('preparing')
       const { transaction } = await build()
       setStep('signing')
-      signed = await signTransaction(transaction)
+      signed = await signAndSend(transaction)
       setStep('sending')
-      const bytes = signed
-      const sent = await online(() => api.relay({ wallet: account.address, network, transaction: bytes }))
-      setSignature(sent.signature)
-      const landed = sent.status === 'confirmed' || (await settle(sent.signature))
+      setSignature(signed)
+      const landed = await settle(signed)
       setStep(landed ? 'done' : 'unknown')
       if (landed) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined)
     } catch (cause) {

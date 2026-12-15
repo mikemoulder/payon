@@ -50,7 +50,7 @@ function Checkout({ token, bill }: { token: string; bill: Bill }) {
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const queryClient = useQueryClient()
-  const { account, connect, signTransaction } = useMobileWallet()
+  const { account, connect, signAndSend } = useMobileWallet()
   const [chosen, setChosen] = useState<string | null>(null)
   const [step, setStep] = useState<Step>('summary')
   const [error, setError] = useState('')
@@ -101,10 +101,8 @@ function Checkout({ token, bill }: { token: string; bill: Bill }) {
       setStep('preparing')
       const built = await api.build(token, address, option.mint)
       setStep('signing')
-      signed = await signTransaction(built.transaction)
-      setStep('sending')
-      const bytes = signed
-      await online(() => api.submit(token, address, bytes))
+      // The wallet signs and sends; PayOn finds the payment on chain by the bill's reference key.
+      signed = await signAndSend(built.transaction)
       setStep('confirming')
       if (!(await settle(built.option, 60))) setStep('unknown')
     } catch (cause) {

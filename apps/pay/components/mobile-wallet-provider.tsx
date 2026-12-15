@@ -9,7 +9,7 @@ import {
   SolanaMobileWalletAdapterProtocolErrorCode,
   transact,
 } from '@solana-mobile/mobile-wallet-adapter-protocol'
-import { type Address, getAddressDecoder } from '@solana/kit'
+import { type Address, getAddressDecoder, getBase58Decoder } from '@solana/kit'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { SolanaCluster } from '@wallet-ui/react-native-kit'
 import { Base64 } from 'js-base64'
@@ -26,8 +26,11 @@ export interface MobileWalletContextValue {
   chain: string
   connect: () => Promise<WalletAccount>
   disconnect: () => Promise<void>
-  /** Signs without sending. PayOn's server sends it, so a lost connection can be retried with the same bytes. */
-  signTransaction: (base64: string) => Promise<string>
+  /**
+   * The wallet signs and sends, as Mobile Wallet Adapter 2.0 requires every wallet to support, and returns the
+   * signature. Wallets warn about, or refuse, sign-only requests from apps they do not know.
+   */
+  signAndSend: (base64: string) => Promise<string>
   /** False until the last wallet connection has been looked up. */
   restored: boolean
   signMessages: (message: Uint8Array) => Promise<Uint8Array>
@@ -119,12 +122,12 @@ export function MobileWalletProvider({ children, cluster, identity }: PropsWithC
       async disconnect() {
         await save(null)
       },
-      async signTransaction(base64) {
+      async signAndSend(base64) {
         connected()
         return session(async (wallet) => {
-          const { signed_payloads } = await wallet.signTransactions({ payloads: [base64] })
-          if (!signed_payloads[0]) throw Object.assign(new Error('The wallet returned no signed transaction'), { code: 'wallet-error' })
-          return signed_payloads[0]
+          const { signatures } = await wallet.signAndSendTransactions({ payloads: [base64] })
+          if (!signatures[0]) throw Object.assign(new Error('The wallet returned no signature'), { code: 'wallet-error' })
+          return getBase58Decoder().decode(Base64.toUint8Array(signatures[0]))
         })
       },
       async signMessages(message) {
