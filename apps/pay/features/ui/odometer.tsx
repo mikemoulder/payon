@@ -9,11 +9,11 @@ import { TokenIcon } from './token-icon'
 
 /** The tokens that roll past, with amounts worth the example bill. Live CoinGecko prices replace these once they load. */
 const tokens = [
-  { mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', symbol: 'BONK', price: 0.00000177 },
-  { mint: 'So11111111111111111111111111111111111111112', symbol: 'SOL', price: 55.2 },
-  { mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', symbol: 'JUP', price: 0.182 },
-  { mint: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm', symbol: 'WIF', price: 0.103 },
-  { mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', symbol: 'USDC', price: 1 },
+  { mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', symbol: 'BONK', logo: require('@/assets/tokens/bonk.png') as number, price: 0.00000177 },
+  { mint: 'So11111111111111111111111111111111111111112', symbol: 'SOL', logo: require('@/assets/tokens/sol.png') as number, price: 55.2 },
+  { mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', symbol: 'JUP', logo: require('@/assets/tokens/jup.png') as number, price: 0.182 },
+  { mint: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm', symbol: 'WIF', logo: require('@/assets/tokens/wif.png') as number, price: 0.103 },
+  { mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', symbol: 'USDC', logo: require('@/assets/tokens/usdc.png') as number, price: 1 },
 ]
 const row = 50
 const every = 2200
@@ -45,7 +45,7 @@ export function Odometer({ usd }: { usd: number }) {
       const data = live[k].data
       const price = data?.priceUsd ?? token.price
       return <Slot key={token.mint} k={k} position={position}>
-        <TokenIcon image={data?.image ?? null} symbol={token.symbol} size={28} />
+        <TokenIcon image={data?.image ?? null} logo={token.logo} symbol={token.symbol} size={28} />
         <Text variant="headline" numeric style={{ fontSize: 21, letterSpacing: -0.6 }}>{amount(usd, price)} {token.symbol}</Text>
       </Slot>
     })}

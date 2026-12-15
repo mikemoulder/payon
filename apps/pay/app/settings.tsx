@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Check } from 'lucide-react-native'
 import { Linking, Pressable } from 'react-native'
-import { useSeekerWallet } from '@/components/seeker-wallet-provider'
+import { useMobileWallet } from '@/components/mobile-wallet-provider'
 import { api } from '@/features/pay/api'
 import { currencies, short } from '@/features/pay/money'
 import { type Appearance, useSettings } from '@/features/settings/settings'
@@ -13,7 +13,7 @@ const looks: [Appearance, string][] = [['system', 'Same as phone'], ['light', 'L
 
 export default function Settings() {
   const theme = useTheme()
-  const { account, disconnect } = useSeekerWallet()
+  const { account, disconnect } = useMobileWallet()
   const { currency, network, appearance, imported, setCurrency, setNetwork, setAppearance, removeToken } = useSettings()
   const tick = <Check size={20} color={theme.ink} strokeWidth={2.6} />
   const mine = imported[network]

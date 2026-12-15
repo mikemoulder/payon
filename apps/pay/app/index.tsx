@@ -7,7 +7,7 @@ import { useCountUp } from '@/features/ui/use-count-up'
 import { Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ConnectButton } from '@/components/connect-button'
-import { useSeekerWallet } from '@/components/seeker-wallet-provider'
+import { useMobileWallet } from '@/components/mobile-wallet-provider'
 import type { WalletToken } from '@/features/pay/api'
 import { type Paid, readHistory } from '@/features/pay/history'
 import { fiat, short, tokenAmount } from '@/features/pay/money'
@@ -20,7 +20,7 @@ import { TokenRow } from '@/features/ui/token-row'
 import { payErrorMessage } from '@/features/wallet/wallet-errors'
 
 export default function Home() {
-  const { account, restored } = useSeekerWallet()
+  const { account, restored } = useMobileWallet()
   if (!restored) return <View style={{ flex: 1 }} />
   return account ? <Balance address={account.address} /> : <Welcome />
 }
@@ -37,7 +37,7 @@ function SettingsButton() {
 function Welcome() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const { connect } = useSeekerWallet()
+  const { connect } = useMobileWallet()
   const { network, setNetwork } = useSettings()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

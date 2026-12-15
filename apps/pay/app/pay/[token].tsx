@@ -7,7 +7,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native'
 import Animated, { FadeIn, FadeInDown, FadeInLeft, FadeInRight, LinearTransition } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ConnectButton } from '@/components/connect-button'
-import { useSeekerWallet } from '@/components/seeker-wallet-provider'
+import { useMobileWallet } from '@/components/mobile-wallet-provider'
 import { api, ApiError, type Bill, type Option, type Options, type Receipt } from '@/features/pay/api'
 import { type Paid, remember } from '@/features/pay/history'
 import { compactUsd, fiat, short, tokenAmount } from '@/features/pay/money'
@@ -50,7 +50,7 @@ function Checkout({ token, bill }: { token: string; bill: Bill }) {
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const queryClient = useQueryClient()
-  const { account, connect, signTransaction } = useSeekerWallet()
+  const { account, connect, signTransaction } = useMobileWallet()
   const [chosen, setChosen] = useState<string | null>(null)
   const [step, setStep] = useState<Step>('summary')
   const [error, setError] = useState('')

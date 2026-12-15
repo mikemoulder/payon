@@ -4,7 +4,7 @@ import { Copy, Share2, Wallet } from 'lucide-react-native'
 import { useState } from 'react'
 import { Share, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
-import { useSeekerWallet } from '@/components/seeker-wallet-provider'
+import { useMobileWallet } from '@/components/mobile-wallet-provider'
 import { useSettings } from '@/features/settings/settings'
 import { Button, Empty, Notice, Pill, Screen, Text } from '@/features/ui/primitives'
 import { radius, space, useTheme } from '@/features/ui/theme'
@@ -12,7 +12,7 @@ import { TopBar } from '@/features/ui/top-bar'
 
 export default function Deposit() {
   const theme = useTheme()
-  const { account } = useSeekerWallet()
+  const { account } = useMobileWallet()
   const { network } = useSettings()
   const [copied, setCopied] = useState(false)
   if (!account) return <Screen><TopBar title="Deposit" /><Empty icon={Wallet} title="Connect a wallet first" body="Your wallet’s address is where deposits go." /></Screen>

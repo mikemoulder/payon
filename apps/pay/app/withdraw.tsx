@@ -4,7 +4,7 @@ import { ClipboardPaste, Wallet } from 'lucide-react-native'
 import { useState } from 'react'
 import { Linking, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useSeekerWallet } from '@/components/seeker-wallet-provider'
+import { useMobileWallet } from '@/components/mobile-wallet-provider'
 import { api } from '@/features/pay/api'
 import { fiat, plainAmount, short, tokenAmount, toUnits } from '@/features/pay/money'
 import { useWallet } from '@/features/pay/use-wallet'
@@ -25,7 +25,7 @@ export default function Withdraw() {
   const theme = useTheme()
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  const { account } = useSeekerWallet()
+  const { account } = useMobileWallet()
   const { currency, network } = useSettings()
   const wallet = useWallet()
   const send = useSend()

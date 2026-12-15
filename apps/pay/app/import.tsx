@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router'
 import { ClipboardPaste, Search } from 'lucide-react-native'
 import { useState } from 'react'
 import { TextInput, View } from 'react-native'
-import { useSeekerWallet } from '@/components/seeker-wallet-provider'
+import { useMobileWallet } from '@/components/mobile-wallet-provider'
 import { api, ApiError } from '@/features/pay/api'
 import { tokenAmount } from '@/features/pay/money'
 import { useSettings } from '@/features/settings/settings'
@@ -18,7 +18,7 @@ const isAddress = (value: string) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)
 export default function Import() {
   const theme = useTheme()
   const router = useRouter()
-  const { account } = useSeekerWallet()
+  const { account } = useMobileWallet()
   const { network, imported, importToken } = useSettings()
   const [text, setText] = useState('')
   const mint = text.trim()

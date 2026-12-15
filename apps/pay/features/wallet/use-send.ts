@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import * as Haptics from 'expo-haptics'
 import { useRef, useState } from 'react'
-import { useSeekerWallet } from '@/components/seeker-wallet-provider'
+import { useMobileWallet } from '@/components/mobile-wallet-provider'
 import { ApiError, api } from '@/features/pay/api'
 import { useSettings } from '@/features/settings/settings'
 import { online } from './after-wallet'
@@ -12,7 +12,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Build on PayOn's server, sign in the wallet, then PayOn's server sends it and watches it land. Used by sends and swaps. */
 export function useSend() {
-  const { account, signTransaction } = useSeekerWallet()
+  const { account, signTransaction } = useMobileWallet()
   const { network } = useSettings()
   const queryClient = useQueryClient()
   const [step, setStep] = useState<SendStep>('idle')

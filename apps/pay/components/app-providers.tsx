@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { PropsWithChildren } from 'react'
-import { SeekerWalletProvider } from '@/components/seeker-wallet-provider'
+import { MobileWalletProvider } from '@/components/mobile-wallet-provider'
 import { clusters, identity } from '@/constants/app-config'
 import { SettingsProvider, useSettings } from '@/features/settings/settings'
 
@@ -13,5 +13,5 @@ export function AppProviders({ children }: PropsWithChildren) {
 /** Real and practice money use separate wallet authorizations, one per Solana cluster. */
 function Wallet({ children }: PropsWithChildren) {
   const { network } = useSettings()
-  return <SeekerWalletProvider cluster={clusters[network]} identity={identity}>{children}</SeekerWalletProvider>
+  return <MobileWalletProvider cluster={clusters[network]} identity={identity}>{children}</MobileWalletProvider>
 }

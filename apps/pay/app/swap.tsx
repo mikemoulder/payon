@@ -4,7 +4,7 @@ import { ArrowDownUp, ArrowLeftRight, Wallet } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useSeekerWallet } from '@/components/seeker-wallet-provider'
+import { useMobileWallet } from '@/components/mobile-wallet-provider'
 import { api, ApiError } from '@/features/pay/api'
 import { fiat, plainAmount, tokenAmount, toUnits } from '@/features/pay/money'
 import { useWallet } from '@/features/pay/use-wallet'
@@ -29,7 +29,7 @@ export default function Swap() {
   const theme = useTheme()
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  const { account } = useSeekerWallet()
+  const { account } = useMobileWallet()
   const { currency, network } = useSettings()
   const wallet = useWallet()
   const send = useSend()

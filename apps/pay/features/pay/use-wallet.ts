@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { useSeekerWallet } from '@/components/seeker-wallet-provider'
+import { useMobileWallet } from '@/components/mobile-wallet-provider'
 import { useSettings } from '@/features/settings/settings'
 import { api } from './api'
 
 /** The connected wallet's tokens, with any the owner imported by address. */
 export function useWallet() {
-  const { account } = useSeekerWallet()
+  const { account } = useMobileWallet()
   const { network, imported } = useSettings()
   const extra = imported[network]
   const address = account?.address
