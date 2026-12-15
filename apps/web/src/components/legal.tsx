@@ -9,7 +9,7 @@ export const contactEmail = "mike.moulder.dev@gmail.com";
 export function LegalPage({ title, updated, lead, children }: { title: string; updated: string; lead: string; children: ReactNode }) {
   return <>
     <header className="sitebar">
-      <Link href="/" className="wordmark">PayOn</Link>
+      <Link href="/business" className="wordmark">PayOn</Link>
       <span className="sitebar__end"><Link href="/docs" className="text-link">Docs</Link><DevnetChip /><ThemeToggle /></span>
     </header>
     <main className="docs-body legal">

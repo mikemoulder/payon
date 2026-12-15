@@ -29,7 +29,7 @@ export default function Docs() {
   const origin = (process.env.APP_ORIGIN ?? "https://your-payon-origin").replace(/\/$/, "");
   return <>
     <header className="sitebar">
-      <Link href="/" className="wordmark">PayOn</Link>
+      <Link href="/business" className="wordmark">PayOn</Link>
       <span className="sitebar__end"><Link href="/dashboard" className="text-link">Dashboard</Link><DevnetChip /><ThemeToggle /></span>
     </header>
     <div className="docs">

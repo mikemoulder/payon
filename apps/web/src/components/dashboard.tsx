@@ -107,7 +107,7 @@ function SignInPage() {
       </div>
     </aside>
     <section className="auth__panel">
-      <div className="gate-brand"><Link href="/" className="wordmark">PayOn</Link><span className="sitebar__end"><DevnetChip /><ThemeToggle /></span></div>
+      <div className="gate-brand"><Link href="/business" className="wordmark">PayOn</Link><span className="sitebar__end"><DevnetChip /><ThemeToggle /></span></div>
       <div className="auth__form">
         <div style={{ display: "grid", gap: 8 }}><h1>Sign in to PayOn</h1><p className="hint">Your store, its payments and its sign, in one place.</p></div>
         <SignIn />
@@ -122,7 +122,7 @@ function SignInPage() {
 
 function Gate({ title, lead, children }: { title?: string; lead?: string; children: React.ReactNode }) {
   return <main className="gate"><section className="panel">
-    <div className="gate-brand"><Link href="/" className="wordmark">PayOn</Link><span className="sitebar__end"><DevnetChip /><ThemeToggle /></span></div>
+    <div className="gate-brand"><Link href="/business" className="wordmark">PayOn</Link><span className="sitebar__end"><DevnetChip /><ThemeToggle /></span></div>
     {title && <div style={{ display: "grid", gap: 8 }}><h1>{title}</h1>{lead && <p className="hint">{lead}</p>}</div>}
     {children}
   </section></main>;
@@ -229,7 +229,7 @@ function App({ session, workspace, analytics, sales, error, refresh }: {
 
   return <div className="dash">
     <aside className="dash-side">
-      <Link href="/" className="wordmark">PayOn</Link>
+      <Link href="/business" className="wordmark">PayOn</Link>
       <div className="store-chip"><strong>{merchant.name}</strong><span><i aria-hidden="true" />Solana devnet · /s/{merchant.slug}</span></div>
       <nav className="dash-nav" aria-label="Dashboard">{nav}</nav>
       <div className="dash-side__foot">
