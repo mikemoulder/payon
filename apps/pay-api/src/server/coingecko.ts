@@ -74,7 +74,7 @@ export async function markets(mints: string[]): Promise<Map<string, Market>> {
   }]));
 }
 
-export type Depth = { cashUsd: number; tradesLastHour: number };
+export type Depth = { cashUsd: number; tradesLastHour: number; topPool?: string };
 export type PoolSides = { base: string; quote: string; baseUsd: number; quoteUsd: number; trades: number };
 
 /**
@@ -99,16 +99,43 @@ export async function depth(mint: string): Promise<Depth> {
   const found = z.object({ data: z.array(z.object({ attributes: z.object({ address: z.string() }) })) })
     .parse(await get(`/onchain/networks/solana/tokens/${mint}/pools?sort=h24_volume_usd_liquidity_desc`, 60_000)).data.map((pool) => pool.attributes.address);
   if (!found.length) return { cashUsd: 0, tradesLastHour: 0 };
+  const topPool = found[0];
   const token = z.object({ data: z.object({ id: z.string() }) });
   const pools = z.object({ data: z.array(z.object({
     attributes: z.object({ base_token_liquidity_usd: numeric, quote_token_liquidity_usd: numeric, transactions: z.object({ h1: z.object({ buys: z.number(), sells: z.number() }) }).partial().nullish() }),
     relationships: z.object({ base_token: token, quote_token: token }),
   })) }).parse(await get(`/onchain/networks/solana/pools/multi/${found.join(",")}?include_composition=true`, 60_000)).data;
   const address = (id: string) => id.replace(/^solana_/, "");
-  return poolDepth(mint, pools.map(({ attributes: a, relationships: r }) => ({
+  return { ...poolDepth(mint, pools.map(({ attributes: a, relationships: r }) => ({
     base: address(r.base_token.data.id), quote: address(r.quote_token.data.id), baseUsd: a.base_token_liquidity_usd ?? 0, quoteUsd: a.quote_token_liquidity_usd ?? 0,
     trades: a.transactions?.h1 ? a.transactions.h1.buys + a.transactions.h1.sells : 0,
-  })));
+  }))), topPool };
+}
+
+/** How far a price ranged in a run of candles: the highest high over the lowest low, minus one. Candles are [time, open, high, low, close, volume]. */
+export function hourSwing(candles: number[][]): number | null {
+  const highs = candles.map((c) => c[2]).filter((v) => v > 0), lows = candles.map((c) => c[3]).filter((v) => v > 0);
+  if (!highs.length || !lows.length) return null;
+  return Math.max(...highs) / Math.min(...lows) - 1;
+}
+
+/** The token's price swing over the last hour in its busiest pool. GET /onchain/networks/solana/pools/{address}/ohlcv/minute?aggregate=5&limit=12 */
+export async function swing(pool: string, mint: string): Promise<number | null> {
+  const raw = await get(`/onchain/networks/solana/pools/${pool}/ohlcv/minute?aggregate=5&limit=12&currency=usd&token=${mint}`, 60_000);
+  return hourSwing(z.object({ data: z.object({ attributes: z.object({ ohlcv_list: z.array(z.array(z.number())) }) }) }).parse(raw).data.attributes.ohlcv_list);
+}
+
+/** Each token's 24-hour price change, in percent. GET /simple/token_price/solana?include_24hr_change=true, 30 at a time */
+export async function change24h(mints: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (let i = 0; i < mints.length; i += 30) {
+    const chunk = mints.slice(i, i + 30);
+    const raw = await get(`/simple/token_price/solana?contract_addresses=${chunk.join(",")}&vs_currencies=usd&include_24hr_change=true`, 60_000);
+    for (const [mint, row] of Object.entries(z.record(z.string(), z.object({ usd_24h_change: z.number().nullish() })).parse(raw))) {
+      if (row.usd_24h_change != null) out.set(mint, row.usd_24h_change);
+    }
+  }
+  return out;
 }
 
 export type Safety = { score: number | null; honeypot: boolean };

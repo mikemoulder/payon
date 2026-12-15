@@ -157,6 +157,10 @@ function Holding({ token, rate }: { token: WalletToken; rate: number }) {
   const { currency } = useSettings()
   const unpriced = token.valueUsd === 0 && token.raw !== '0'
   const note = token.imported && unpriced ? 'No price yet' : token.liquidityUsd !== null && token.spendableUsd === 0 && token.valueUsd > 0 ? 'Too thinly traded to pay' : token.imported ? 'Imported' : token.name
+  // CoinGecko's 24-hour change, beside the amount held. Stablecoins and unpriced tokens show the amount only.
+  const change = token.change24h !== null && Math.abs(token.change24h) >= 0.05 && !unpriced ? token.change24h : null
+  const amount = tokenAmount(token.raw, token.decimals)
   return <TokenRow image={token.image} symbol={token.symbol} title={token.symbol} subtitle={note}
-    value={unpriced ? '—' : fiat(token.valueUsd * rate, currency, true)} detail={tokenAmount(token.raw, token.decimals)} />
+    value={unpriced ? '—' : fiat(token.valueUsd * rate, currency, true)}
+    detail={change === null ? amount : <Text variant="callout" tone="secondary" numeric numberOfLines={1}>{amount}  <Text variant="callout" tone={change > 0 ? 'positive' : 'negative'} numeric>{change > 0 ? '+' : ''}{change.toFixed(1)}%</Text></Text>} />
 }

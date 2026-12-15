@@ -1,7 +1,7 @@
 import { ComputeBudgetProgram, PublicKey, TransactionMessage, VersionedTransaction, type TransactionInstruction } from "@solana/web3.js";
 import { billId, billReference, decodeBill, encodeBill, newBill, toUsdc, type Bill, type Network } from "./bill";
 import { chainBalances, connection, createUsdcAccount, findPayment, rehearse, signedBy, tagWithReference, transferUsdc, usdcAccount, usdcUnits, walletAddress } from "./chain";
-import { depth, holdings, markets, rates, safety, type Holding } from "./coingecko";
+import { change24h, depth, holdings, markets, rates, safety, swing, type Holding } from "./coingecko";
 import type { Currency } from "./currencies";
 import { judgePrice, premium, rank, screen, spendableUsd, type Rejection } from "./decide";
 import { env } from "./env";
@@ -92,12 +92,13 @@ export async function walletView(address: string, network: Network, extra: strin
   const imported: Holding[] = wanted.map((mint) => priced.find((h) => h.mint === mint) ?? { mint, symbol: names.get(mint)?.symbol ?? mint.slice(0, 4).toUpperCase(), name: names.get(mint)?.name ?? "Imported token",
     decimals: chain.decimals.get(mint) ?? 0, raw: chain.tokens.get(mint) ?? 0n, priceUsd: 0, valueUsd: 0 });
   const held = [...scanned, ...imported];
-  const [images, depths] = await Promise.all([markets(held.map((h) => h.mint)), Promise.all(held.map((h) => h.mint === USDC.mainnet ? null : h.valueUsd === 0 ? null : depth(h.mint).catch(() => null)))]);
+  const [images, depths, changes] = await Promise.all([markets(held.map((h) => h.mint)), Promise.all(held.map((h) => h.mint === USDC.mainnet ? null : h.valueUsd === 0 ? null : depth(h.mint).catch(() => null))),
+    change24h(held.map((h) => h.mint)).catch(() => new Map<string, number>())]);
   const tokens = held.map((h, i) => {
     const liquidityUsd = depths[i]?.cashUsd ?? 0;
     return { mint: h.mint, symbol: h.symbol, name: h.name, image: images.get(h.mint)?.image ?? null, decimals: h.decimals, raw: h.raw.toString(),
       // USDC needs no market: it is what the seller receives.
-      valueUsd: h.valueUsd, liquidityUsd: h.mint === USDC.mainnet ? null : liquidityUsd, change24h: null, imported: !scanned.includes(h), spendableUsd: spendableUsd({ valueUsd: h.valueUsd, liquidityUsd, isUsdc: h.mint === USDC.mainnet }) };
+      valueUsd: h.valueUsd, liquidityUsd: h.mint === USDC.mainnet ? null : liquidityUsd, change24h: changes.get(h.mint) ?? null, imported: !scanned.includes(h), spendableUsd: spendableUsd({ valueUsd: h.valueUsd, liquidityUsd, isUsdc: h.mint === USDC.mainnet }) };
   });
   return { network, perUsd, totalUsd: tokens.reduce((sum, t) => sum + t.valueUsd, 0), spendableUsd: tokens.reduce((sum, t) => sum + t.spendableUsd, 0), sol: chain.lamports.toString(), tokens };
 }
@@ -136,12 +137,14 @@ async function assess(holding: Pick<Holding, "mint" | "symbol" | "name" | "decim
     return { option: { mint: holding.mint, symbol: "USDC", name: "USD Coin", image: LOGO.USDC, decimals: 6, expected: bill.usdc.toString(), maximum: bill.usdc.toString(), cost: 0, liquidityUsd: null, tradesLastHour: null, score: null, via: [] }, quote: null };
   }
   const [market, pools, risk] = await Promise.all([markets([holding.mint]).then((m) => m.get(holding.mint)), depth(holding.mint), safety(holding.mint).catch(() => null)]);
+  // A busy pool's last hour of candles shows whether the price is steady enough to quote. No candles: the other checks decide.
+  const swingLastHour = pools.topPool ? await swing(pools.topPool, holding.mint).catch(() => null) : null;
   const decimals = holding.decimals;
   const priceUsd = market?.priceUsd ?? 0;
   const valueUsd = (Number(available) / 10 ** decimals) * priceUsd;
   const base = { mint: holding.mint, symbol: holding.symbol, name: holding.name, image: market?.image ?? null };
   const refuse = (r: { code: Rejection; reason: string }): { refusal: Refusal } => ({ refusal: { ...base, valueUsd, ...r } });
-  const failed = screen({ mint: holding.mint, symbol: base.symbol, valueUsd, liquidityUsd: pools.cashUsd, tradesLastHour: pools.tradesLastHour, honeypot: risk?.honeypot ?? false, isUsdc: false }, billUsd);
+  const failed = screen({ mint: holding.mint, symbol: base.symbol, valueUsd, liquidityUsd: pools.cashUsd, tradesLastHour: pools.tradesLastHour, honeypot: risk?.honeypot ?? false, isUsdc: false, swingLastHour }, billUsd);
   if (failed) return refuse(failed);
   const quote = await exactOutQuote(holding.mint, USDC[bill.network], bill.usdc);
   if (!quote) return refuse({ code: "route", reason: "No exchange can turn it into the exact amount right now." });

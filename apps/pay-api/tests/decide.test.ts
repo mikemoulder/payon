@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { poolDepth } from "../src/server/coingecko";
+import { hourSwing, poolDepth } from "../src/server/coingecko";
 import { judgePrice, premium, rank, screen, spendableUsd, type Candidate } from "../src/server/decide";
 
 const good: Candidate = { mint: "a", symbol: "BONK", valueUsd: 50, liquidityUsd: 1_250_000, tradesLastHour: 212, honeypot: false, isUsdc: false };
@@ -54,4 +54,19 @@ test("liquidity counts the real money in a pool, not what a token claims it is w
   assert.deepEqual(poolDepth(SOL, [fake, { base: SOL, quote: USDC, baseUsd: 11_571_673, quoteUsd: 2_797_191, trades: 3894 }]), { cashUsd: 2_797_191, tradesLastHour: 3894 });
   assert.deepEqual(poolDepth("a", [{ base: "a", quote: "b", baseUsd: 9e9, quoteUsd: 9e9, trades: 500 }]), { cashUsd: 0, tradesLastHour: 0 }, "two unknown tokens prove nothing");
   assert.equal(poolDepth("a", [{ base: USDC, quote: "a", baseUsd: 500, quoteUsd: 4, trades: 1 }]).cashUsd, 500, "either side can be the money");
+});
+
+test("a token whose price swung too far in the last hour is refused, with the swing in the reason", () => {
+  assert.equal(screen({ ...good, swingLastHour: 0.04 }, 10), null);
+  assert.equal(screen({ ...good, swingLastHour: null }, 10), null);
+  const refused = screen({ ...good, swingLastHour: 0.183 }, 10);
+  assert.equal(refused?.code, "volatile");
+  assert.match(refused!.reason, /18\.3%/);
+});
+
+test("the hour's swing is the highest high over the lowest low of the candles", () => {
+  // [time, open, high, low, close, volume]
+  const candles = [[1, 1.0, 1.02, 0.99, 1.01, 5], [2, 1.01, 1.1, 1.0, 1.08, 9], [3, 1.08, 1.09, 1.05, 1.06, 3]];
+  assert.ok(Math.abs(hourSwing(candles)! - (1.1 / 0.99 - 1)) < 1e-12);
+  assert.equal(hourSwing([]), null);
 });

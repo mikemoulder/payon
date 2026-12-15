@@ -11,6 +11,8 @@ export const rules = {
   maxPremium: 0.03,
   /** ...and the most it may appear to save. A bigger "saving" means CoinGecko's price is wrong, not that the token is cheap. */
   maxDiscount: 0.03,
+  /** The most a token's price may have swung, high to low, in the last hour of CoinGecko's candles. */
+  maxHourSwing: 0.1,
 };
 
 export type Candidate = {
@@ -21,9 +23,11 @@ export type Candidate = {
   tradesLastHour: number;
   honeypot: boolean;
   isUsdc: boolean;
+  /** High over low of the last hour's 5-minute candles, minus one; null when CoinGecko has none. */
+  swingLastHour?: number | null;
 };
 
-export type Rejection = "balance" | "liquidity" | "inactive" | "honeypot" | "route" | "price" | "unpriced" | "unchecked";
+export type Rejection = "balance" | "liquidity" | "inactive" | "volatile" | "honeypot" | "route" | "price" | "unpriced" | "unchecked";
 
 export const usd = (value: number) => value >= 1000 ? "$" + Math.round(value).toLocaleString("en-US") : "$" + value.toFixed(2);
 
@@ -36,6 +40,7 @@ export function screen(token: Candidate, billUsd: number): { code: Rejection; re
   const needed = Math.max(rules.minLiquidityUsd, rules.liquidityPerBill * billUsd);
   if (token.liquidityUsd < needed) return { code: "liquidity", reason: `Its pools hold only ${usd(token.liquidityUsd)} of real money. This bill needs ${usd(needed)} to swap at a fair price.` };
   if (token.tradesLastHour === 0) return { code: "inactive", reason: "Nobody traded it in the last hour, so its price may be out of date." };
+  if (token.swingLastHour != null && token.swingLastHour > rules.maxHourSwing) return { code: "volatile", reason: `Its price swung ${(token.swingLastHour * 100).toFixed(1)}% in the last hour, so the quote could change before the payment lands. PayOn allows ${rules.maxHourSwing * 100}%.` };
   return null;
 }
 
