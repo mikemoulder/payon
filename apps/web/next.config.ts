@@ -13,8 +13,8 @@ const config: NextConfig = {
   async redirects() {
     return [
       { source: "/merchants", destination: "/business", permanent: false },
-      // The latest PayOn Android build. Points at the GitHub release once it is published.
-      { source: "/download", destination: "https://expo.dev/artifacts/eas/28T46qC1bFa53fFJVWzs2j6LUeYP59vFIZkL4p9rmqY.apk", permanent: false },
+      // The latest PayOn Android build, from its GitHub release.
+      { source: "/download", destination: "https://github.com/mikemoulder/payon/releases/download/seeker-v1.0.0/payon-seeker-1.0.0.apk", permanent: false },
     ];
   },
   async headers() {

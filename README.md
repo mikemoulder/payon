@@ -1,198 +1,115 @@
-# PayOn
+# PayOn: pay any bill with any Solana token
 
-PayOn is one merchant account for taking Solana payments at the counter, online and from AI agents. A shop prints a QR sign or charges from its Android phone, an online store creates checkouts with an npm package, and an agent sells a service through an MCP server. Every one of those payments lands in the same ledger, and none of them counts as paid until PayOn has found a finalized Solana transfer that matches it exactly. Buyers pay with a Pollar wallet they get from their email, or with any Solana wallet. Merchants cash out to a bank through Pollar.
+PayOn is an Android app for Solana Seeker and any Android phone. Scan a seller's PayOn code, pick a token from your wallet and approve once: PayOn swaps it through Jupiter and the seller receives **exact USDC in the same transaction**. CoinGecko data decides which of your tokens can safely pay, prices every bill in the seller's currency, and shows you the real cost before you approve.
 
-It runs on Solana devnet with test USDC, and Pollar's test environment simulates the bank payout.
+**Long Tail hackathon, Seeker Mobile Apps track.** PayOn (the customer app, `apps/pay`, and its server, `apps/pay-api`) was built from 1 December 2026, on top of PayOn Business, our November merchant product. [What existed before](#what-existed-before-1-december) is listed below.
 
 | | |
 | --- | --- |
-| **Website and merchant dashboard** | https://getpayon.vercel.app (choose **Open the demo store** on the sign-in page) |
-| **Android merchant app** | [Download the APK](https://github.com/mikemoulder/payon/releases/download/v0.1.0/payon-0.1.0.apk) ([release notes](https://github.com/mikemoulder/payon/releases/tag/v0.1.0)) |
-| **Demo online store (Tollmark)** | https://tollmark-shop.vercel.app |
-| **Checkout SDK** | [`payon-checkout`](https://www.npmjs.com/package/payon-checkout) on npm |
-| **Printable counter sign** | https://getpayon.vercel.app/print/tollmark |
-| **AI agent endpoint** | `https://getpayon.vercel.app/mcp` |
+| **Android app (APK)** | [payon-seeker-1.0.0.apk](https://github.com/mikemoulder/payon/releases/download/seeker-v1.0.0/payon-seeker-1.0.0.apk) ([release](https://github.com/mikemoulder/payon/releases/tag/seeker-v1.0.0)) |
+| **Demo store to pay** | https://tollmark-store.vercel.app (a clothing store; turn on practice mode to pay with devnet test money) |
+| **Seller's view** | https://getpayon.vercel.app/business, then **Sign in → Open the demo store** |
+| **Website** | https://getpayon.vercel.app |
+| **Demo video** | _added at submission_ |
 
-## How we used the stack
+**Proof it works on mainnet.** On 15 December 2026, from a phone with build 1.0.0, a real Tollmark bill of ₦450 was paid with 182,202 BONK in one wallet approval. Tollmark received exactly 0.328037 USDC: [transaction `24zY…bG3i`](https://explorer.solana.com/tx/24zYJQ3VhhMjZc7iLBdvjXnXoT8P1xwGvQTmicVNRDp7b61nRTNMDX25pdYuP1FBSFEttjd463uVyLNyLyxbbG3i). The sale appears in Tollmark's PayOn Business dashboard.
 
-### Pollar
+<p>
+  <img src="docs/screenshots/welcome.png" width="200" alt="PayOn's welcome screen: a $5 bill priced live in BONK, SOL, JUP, WIF and USDC" />
+  <img src="docs/screenshots/choose.jpg" width="200" alt="Pay with: the wallet's tokens that can pay a Tollmark bill, best first, with their cost against the market" />
+  <img src="docs/screenshots/review.jpg" width="200" alt="Review: the live swap quote, the most it can take and what the seller receives" />
+  <img src="docs/screenshots/receipt-mainnet.jpg" width="200" alt="The receipt of the real ₦450 BONK payment to Tollmark" />
+</p>
 
-Pollar is PayOn's identity, wallet and cash-out layer. Every account, every merchant wallet, the buyer wallet flow, the withdrawal flow and the customer wallet page run on it.
+## Try it (judges)
 
-**Accounts and sign-in** (`apps/web/src/components/auth.tsx`, `apps/merchant/app/sign-in.tsx`, `apps/web/src/server/pollar-session.ts`)
-- Pollar is the only sign-in, on the web and on Android. PayOn drives Pollar's headless email flow with `@pollar/core`: `beginEmailLogin()`, `sendEmailCode()`, `verifyEmailCode()`, `cancelLogin()`, and `getAuthState()` / `onAuthStateChange()` to follow it. Pollar's error codes (wrong code, expired, origin not allowed) are shown in plain words.
-- Only a session Pollar has revalidated (`verified: true`) is used. Its access token goes to PayOn's server, which checks it with Pollar's Server API, `POST /v3/tokens/verify`, before creating or opening the PayOn account for that verified email. Pollar sign-in is the sign-up.
-- Signing out also calls Pollar's `logout()`, so the next person at the counter starts fresh.
+1. Install the APK and open PayOn. Tap **Connect wallet** (on a Seeker: **Connect Seeker Wallet**) and approve PayOn in your wallet.
+2. **Free, on devnet:** tap **Try it with practice money** in PayOn and set your wallet to Solana Devnet. Test USDC comes from [Circle's faucet](https://faucet.circle.com) and test SOL from `solana airdrop`. On devnet PayOn pays in test USDC only, because Jupiter routes mainnet tokens.
+3. **Real money, mainnet:** keep PayOn on real money. Any Solana token CoinGecko can price, with enough depth, can pay; you also need about 0.01 SOL for fees.
+4. Open https://tollmark-store.vercel.app on a computer, add a piece (the Sasquatch Peak hat is $0.32), check out and scan the QR code with **Scan to pay**. On the same phone, tap the pay-in-app button instead.
+5. PayOn shows the bill, the tokens that can pay it (best first) and a live quote. Approve once. The receipt, the store's order page and Tollmark's dashboard all turn **paid**.
 
-**Merchant wallets** (`apps/web/src/server/checkout.ts`)
-- Pollar creates each merchant's Solana wallet on first sign-in; that wallet is the store's settlement wallet.
-- Before a store is created or a buyer's wallet is trusted, the server looks the user up with Pollar's Server API, `GET /v3/users?q=<email>`, and requires exactly one Pollar user with that email who owns exactly that Solana wallet. A wallet address sent by a browser is never trusted alone.
+## How CoinGecko API is used
 
-**Paying a checkout with Pollar** (`apps/web/src/components/checkout.tsx`)
-- The buyer signs in with an email and sees their Pollar wallet and USDC balance. When the balance covers the order, **Pay** calls `sendPayment({ chain: "SOLANA", destination, mint, amount })` with the recipient, devnet USDC mint and exact amount the server reserved. The returned signature is stored before verification, so an interrupted page can recover the payment.
-- When the balance is short, the page offers Pollar's on-ramp (`openRampModal()`, "Buy USDC with Pollar"), the wallet's receive screen (`openReceiveModal()`) and the Circle devnet faucet.
+CoinGecko is how PayOn decides. All calls are made by PayOn's server (`apps/pay-api/src/server/coingecko.ts`); the key never reaches the app. Responses are cached briefly so one bill does not repeat calls.
 
-**The customer's wallet** (`apps/web/src/components/customer-wallet.tsx`, `/wallet`)
-- Pollar is an embedded wallet with no app of its own, so PayOn gives customers a page to manage it outside any checkout: balance, address, `openRampModal()` (add USDC), `openReceiveModal()`, `openSendModal()`, `openTxHistoryModal()`, and `openRecoveryModal()` to add a passkey or recovery email or export the recovery phrase for Phantom or Solflare.
+| What PayOn needs | CoinGecko endpoint | Where it shows |
+| --- | --- | --- |
+| The wallet's tokens and their USD value | `GET /onchain/wallets/{address}/balances?networks=solana` | Balance screen, the list of tokens that might pay |
+| Live price, name and logo of each token | `GET /onchain/networks/solana/tokens/multi/{addresses}` | Every token row, the rolling prices on the welcome screen |
+| How much real money sits in a token's pools | `GET /onchain/networks/solana/tokens/{address}/pools`, then `GET /onchain/networks/solana/pools/multi/{addresses}?include_composition=true` | Refuses a token whose pools are too thin; caps any one payment at 1% of a token's real pool money |
+| Whether a token is safe to sell | `GET /onchain/networks/solana/tokens/{address}/info` (GeckoTerminal trust score, honeypot flag) | Refuses honeypots and low-trust tokens, with the reason shown |
+| What one USDC is worth in the seller's currency | `GET /simple/price?ids=usd-coin&vs_currencies=ngn,usd,eur,…` | Turns a ₦450 bill into the exact USDC the seller gets; the receipt's rate |
 
-**Withdrawals** (`apps/web/src/components/dashboard.tsx`, Withdraw)
-- **To bank:** Pollar's ramp widget (`openRampModal()`). PayOn first lists Pollar's sell routes with `getRampRoutes("OFFRAMP")` and offers only those that sell the devnet USDC customers pay in (Argentina, Colombia, Peru and the United States on this app); the rate, fees, identity check and bank details are Pollar's screens.
-- **To an address:** Pollar's send screen (`openSendModal()`).
-- **History:** Pollar's ramp orders (`listRampOrders()`, with `rampOrderReceive()` for the payout amount), next to the sales they came from.
-- Funds leave only the store's own Pollar wallet: Withdraw refuses when the signed-in Pollar wallet is not the store's settlement wallet.
+The decision itself is pure, tested code (`apps/pay-api/src/server/decide.ts`):
+- **Screen** each holding: refused if CoinGecko flags it as a honeypot, its trust score is low, its pools hold too little SOL, USDC or USDT, or the wallet holds less than the bill.
+- **Price** each survivor with a Jupiter ExactOut quote for the bill's exact USDC, then compare the most the quote can take with CoinGecko's price. If the cost against the market is too high, it is refused. A cost that looks far *below* market means CoinGecko's price is wrong, not that the token is cheap, so it is refused too.
+- **Rank** what is left by real cost, and mark the best one **Best for this bill**.
 
-**The shared demo store** (`apps/web/src/components/auth.tsx`, `apps/web/src/server/demo-wallet.ts`)
-- So that anyone can try a real withdrawal, the demo store's wallet is connected to Pollar as an **external Solana wallet** through a custom `WalletAdapter` (`connect`, `signIn` with Sign In With Solana, `signMessage`, `signSolanaTransaction`). Its key stays on PayOn's server, which signs only a Sign In With Solana message for PayOn's or Pollar's domain and transfers of up to 5 devnet USDC from its own USDC account, 20 USDC an hour.
-- Building this, we found that `@pollar/core` 0.12.0 decoded the ramp leg's hex transaction as base64 before handing it to an external wallet. We reported it; Pollar fixed it in 0.12.1-rc.30 (`signSolanaTransaction` now takes hex or base64 and answers in kind), and PayOn moved to that release and dropped its workaround.
+Every screen with CoinGecko data says so: "Market data by CoinGecko API", "Rate by CoinGecko API".
 
-**Feature discovery** (dashboard → Developers)
-- A probe of what this Pollar app offers in a country: `getRampRoutes()` both ways with their token addresses, `getKycProviders()`, `getCardProviders()` and `getEarnProviders()`. We used it to pick the corridors to turn on in Pollar's dashboard.
+## How Solana Mobile is used
 
-**Android** (`apps/merchant/features/merchant/pollar.ts`, `pollar-fetch.ts`)
-- One `PollarClient` per app with Pollar's Expo SecureStore adapter (`@pollar/core/adapters/expo`) for the session and DPoP key, and the runtime polyfills Pollar's DPoP proofs need on Hermes.
-- Two fixes for Pollar on React Native, both on requests to Pollar's API only: Expo's own `fetch` returns responses that fail the SDK's `instanceof Response` check, so each response is rebuilt as a global `Response`; and a native request carries no `Origin`, which Pollar refuses (`ORIGIN_NOT_ALLOWED`), so the app sends PayOn's own origin.
+- **Template:** the app was scaffolded with `npx solana-mobile@latest create` (Expo, React Native) and keeps its providers, polyfills and EAS profiles.
+- **Mobile Wallet Adapter** (`apps/pay/components/mobile-wallet-provider.tsx`, `@solana-mobile/mobile-wallet-adapter-protocol`): **Connect wallet** opens any MWA wallet on the phone (Seeker Wallet, Phantom, Solflare, Backpack) and saves its permission token per network, so later payments open the wallet only to approve. Every payment, swap and send is signed **and sent** by the wallet with `signAndSendTransactions`.
+- **Seeker:** on a Seeker the app says **Connect Seeker Wallet**, read from `Platform.constants.Model` as Solana Mobile's *Detecting Seeker users* recipe shows. This changes wording only.
+- **Wallet trust:** wallets see PayOn's name and icon, and both PayOn domains publish Android asset links (`/.well-known/assetlinks.json`) for the app's signing key.
+- **Why not Seeker Connect:** the template's Seeker Connect 0.2.0 React Native SDK closed the app the moment its connection card opened on an ordinary Android phone with Phantom, so PayOn talks Mobile Wallet Adapter directly.
+- **Camera and links:** bills are scanned with `expo-camera`; a store's or bill page's pay-in-app link (`payon-app://pay/<bill>`) opens the bill straight in the app.
 
-**Configuration**
-- Publishable `pub_testnet_` keys on clients, the `sec_testnet_` key only on the server. Allowed origins: the live site. Ramp corridors turned on in Pollar's dashboard for Solana USDC bank transfers. Pollar paid the network fee on the ramp transfers.
+## How Solana is used
 
-### Solana
+- **One transaction pays.** PayOn's server builds a single v0 transaction: a Jupiter **ExactOut** swap from the chosen token into exactly the bill's USDC, delivered straight to the seller's USDC account, plus the bill's reference key. Nothing is held by PayOn in between, and there is no PayOn fee.
+- **Bills** are HMAC-signed tokens (`apps/pay-api/src/server/bill.ts`) carrying the seller, the exact USDC, the network and a 15-minute expiry. Each bill has a reference public key that its payment must include.
+- **Paid means found on chain.** The server reads the reference key's transactions and accepts one only if it moved the bill's exact USDC to the seller (`apps/pay-api/src/server/chain.ts`). The store, the app's receipt and the seller's dashboard all read that answer.
+- **Practice money** runs the same flow on devnet with test USDC.
+- **Swap and send** inside the app use the same build-on-server, sign-and-send-in-wallet path, with Jupiter ExactIn and 0.5% slippage for swaps.
 
-- **Verification** (`apps/web/src/server/verify-transfer.ts`, `checkout.ts`): a checkout is paid only for a finalized, successful transaction with exactly one top-level `transferChecked` of the devnet USDC mint, for the exact amount, into the merchant's canonical associated token account, signed by the reserved payer, with matching token balance changes. A signature maps to one checkout. Anything that does not match goes to review, never to paid.
-- **Solana Pay** (`apps/web/src/server/solana-pay.ts`): every any-wallet checkout reserves a fresh reference key and shows a `solana:` transfer request (recipient, amount, USDC mint, reference) as a QR and a link. PayOn finds the payment with `getSignaturesForAddress` on the reference, so Phantom, Solflare and Backpack work without a sign-in.
-- **Store sign deposits** (`apps/web/src/server/deposits.ts`): payments sent straight to the settlement wallet from the printed sign are found by scanning the wallet and its USDC account and recorded once, with the amount Solana actually credited.
-- **Demo wallet signing**: versioned transactions are decompiled (with address lookup tables) and checked instruction by instruction before the server signs.
-- **Android**: `@solana/kit` and `@solana-program/token` build the top-up transfer (idempotent associated token account creation and one `transferChecked`).
-- **RPC care**: reads use finalized commitment and fetch one transaction at a time, because the public devnet RPC rate-limits batches.
+## Architecture
 
-### Solana Mobile
-
-- The Android app was scaffolded from the official Solana Mobile Expo template and keeps its Seeker Connect provider for Mobile Wallet Adapter.
-- **Connect and sign a message**: *Link your Solana wallet* connects the phone's wallet and signs a single-use, short-lived challenge from PayOn's server, which verifies and consumes it.
-- **Sign a transaction**: *Top up* builds a devnet USDC transfer from the phone's wallet to the store's Pollar wallet; the wallet signs it through Mobile Wallet Adapter and PayOn submits it to devnet. After a wallet hands back control, the app waits until it is in the foreground before going online, since phones block a background app's network.
-- A native Android app for a counter: charge screen with a keypad and a live QR, haptics only on a verified payment, Realtime updates.
-- Release-ready for the Solana dApp Store: an EAS `dappstore` profile builds a signed release APK, and `apps/merchant/store/` holds the 512 px icon and the 1200x600 banner. [Terms](https://getpayon.vercel.app/terms) and [privacy](https://getpayon.vercel.app/privacy) are public.
-
-### Supabase
-
-- **Auth**: one Supabase session per PayOn account, started on the server after the Pollar token is verified (an admin-generated, single-use sign-in token redeemed server-side, so no second email is sent). The Android app keeps its session in SecureStore, and opens the website as the same account with a one-time sign-in code in the URL fragment.
-- **Postgres**: merchants, payments, payment attempts, verified transfers, wallet challenges and links, wallet deposits and scan cursors, the demo store's withdrawal ledger and the demo shop's orders ([migrations](supabase/migrations)).
-- **Invariants in SQL functions**: `create_checkout`, `reserve_checkout`, `confirm_checkout`, `reserve_reference_checkout`, `confirm_reference_checkout`, `review_checkout`, `abandon_checkout_attempt`, `complete_wallet_link` and `reserve_demo_withdrawal` hold the rules (one open attempt per checkout, one checkout per signature, an unpaid attempt released only after expiry, single-use challenges, the hourly demo limit) in one transaction each.
-- **Row-level security**: merchants read only their own rows; server-only tables are closed to clients.
-- **Realtime**: `payments` and `wallet_deposits` are in the Realtime publication; the Android app listens for its merchant's changes and reloads the verified ledger.
-
-## Proven on devnet
-
-- Storefront SDK order, 7.20 USDC, packed once: [transaction](https://explorer.solana.com/tx/2T8X8kKWHtzkouTzc7SNdpoWEaTE234DpNtTHg96rJSQqgZZhDHGonQnxbn37JjDG361CgqKDYg5ufH53eof8n6N?cluster=devnet)
-- Tollmark order paid with **Pay with Pollar** on the live checkout: email sign-in through Pollar Auth, the buyer's Pollar wallet, `sendPayment` and Pollar's confirmation, 7.20 USDC; the order turned paid only after finality: [transaction](https://explorer.solana.com/tx/3R7DgsU637qcNoGYoXZCXFV9tpPXTXRo31hKvRq9Kp24q9E84ecZpSzEUxdrwy3FiYYsLNacAezFp2LBxpvsKxNz?cluster=devnet)
-- Phone wallet (Solflare) paying a checkout's Solana Pay QR, 9.80 USDC: [transaction](https://explorer.solana.com/tx/22KuQoKDX9ejypGmSuzQs9K9RvnQwXX4HsjdwmrXT71UM483AFEUSvW2U2x9XiNMzuJ41puiHjMqDgzsCf6jSQvc?cluster=devnet)
-- Any-wallet checkout found by its Solana Pay reference, 1 USDC: [transaction](https://explorer.solana.com/tx/2Vyt7pN233BfaLfP5rVcmucKXHjAZZ7RBGC9djJNXdp7pcrmZTKfkm7WbEm6FdpyvFRYU3Smph3bJpjukXB4JCe1?cluster=devnet)
-- AI agent job paid and delivered once (MCP), 0.10 USDC; rerunning the job returned the stored result with no second charge: [transaction](https://explorer.solana.com/tx/3mYjiTHwKK2LPEXyY9d2MQ1h1L7AYtXdyyaEK4v7rY9xPCkJjEG1Vi1LFUwFcvFaqYtVoJGFpiJjRSSo5MCYfCMz?cluster=devnet)
-- AI agent job on the live MCP server (`getpayon.vercel.app/mcp`), paid by a Solana Pay wallet, 0.10 USDC; the agent delivered only after PayOn verified it, and a rerun returned the stored report: [transaction](https://explorer.solana.com/tx/4jdnM1jU5JfboMZzAosYaeVSANHoDCGkzZRQ96WXxp89GwpaAMrJz31mTCmQnxJfCyEc1FQSj23cgVMD42JKR98D?cluster=devnet)
-- Android top up signed through Mobile Wallet Adapter (Solflare on a phone), 1 USDC: [transaction](https://explorer.solana.com/tx/2NvVK8NBMGvqGA6xumahFKLkRDWTJufLZsa3nbvvTwkhcVbwfPw2iL1AMhhLgdA53SsgpKTkUh7LA7RwBrAqarvU?cluster=devnet)
-- Pollar bank withdrawal from a merchant's Pollar wallet, 2 USDC sold for a simulated 1.86 USD: [transaction](https://explorer.solana.com/tx/31sQt8vx8YyS5Bnps5Zcc5G4PFgULuEPLTjp4tE75d3iFoEKyEeaMEtpwZU1G6T81YFT6YpKioyBWt6Hs4WdBpMz?cluster=devnet)
-- Pollar bank withdrawal from the demo store's external wallet, 2 USDC: [transaction](https://explorer.solana.com/tx/2jZ4yJVynEoUudUDfKAWtNUPzWWe3YNVWeTdh8VtvLsNEpKfzSehLDY2w7M3sXhhd8TQPeWZmxoozizkXm3L4xwj?cluster=devnet)
-- Pollar bank withdrawal from the demo store on `@pollar/core` 0.12.1-rc.30 (after Pollar's fix for external Solana wallets), 2 USDC sold, "Transfer completed": [transaction](https://explorer.solana.com/tx/67gss8MYrJaJb4Y11oCeK8gCwwX8dyasqJDvDg7gJTFkA7pgrH2AKYyW12cs6aRFY6TghnhhPX3TuxqRBLX6D96M?cluster=devnet)
-- Pollar send to an address from the demo store, 0.5 USDC: [transaction](https://explorer.solana.com/tx/4DHGTx4sCuFeo4Dnj2HFXMPvSUnnNGgFXrgFpMZxxMt8A95VojRKkbZoTpixd5LvPaTrDcmRFKkGgJdrjreqjax?cluster=devnet)
-
-## Try it
-
-1. Install [the APK](https://github.com/mikemoulder/payon/releases/download/v0.1.0/payon-0.1.0.apk) on an Android phone with Solflare, Phantom or Backpack set to devnet, and choose **Open the demo store** (or sign in with your email through Pollar).
-2. Charge an amount and pay the QR from another wallet, or buy something at https://tollmark-shop.vercel.app; the sale turns paid in the app once Solana finalizes it.
-3. **Top up** and **Link your Solana wallet** run the Mobile Wallet Adapter flows. Topping up needs devnet USDC ([faucet.circle.com](https://faucet.circle.com), Solana Devnet) and a little devnet SOL.
-4. **Withdraw** opens Pollar's bank and send screens for the store.
-
-## How customers pay
-
-**Printed store sign.** The sign's QR code holds only the store's Solana wallet address. A customer scans it with any Solana wallet, chooses USDC or SOL, enters the amount and sends. The backend scans the merchant wallet and its USDC account for finalized incoming transfers and lists each one in the merchant app under "Paid to your wallet", with the amount actually received, the token, the sender and an explorer link. These payments have no order to match, so the merchant sees exactly what arrived. The sign also prints the store's payment page link for customers without a wallet app, which opens a checkout that can be paid with Pollar.
-
-**Checkouts.** A fixed-amount counter QR, the store payment page and a storefront order each create a checkout for an exact USDC amount. Every checkout offers two ways to pay.
-
-- **Pollar.** The buyer signs in once with Pollar and approves the transfer from their Pollar wallet. No wallet app is needed. The server checks that the email matches exactly one Pollar user who owns that wallet before reserving the payment.
-- **Any Solana wallet.** The server reserves a unique Solana Pay reference key for the checkout. The page shows a `solana:` transfer request as a QR code and as an "Open in wallet" link. Phantom, Solflare, Backpack and other Solana Pay wallets prefill the recipient, amount and devnet USDC mint. No buyer sign-in is needed. The server finds the transaction by its reference, then checks for one exact USDC credit to the merchant's token account, signed by the paying wallet, before marking the checkout paid.
-
-A checkout holds one payment attempt at a time, so a buyer cannot pay the same checkout through both methods at once. Transfers that carry the reference but do not match exactly, such as a wrong amount, go to review. A Pollar attempt also holds its wallet, store and amount, because recovery scans the buyer's history by amount. If the buyer closes Pollar's confirmation and sends nothing, the attempt is released two minutes after its checkout expires, once a search of every finalized transaction the wallet made since the attempt finds no matching transfer; the checkout then reads expired and that wallet can pay the same amount again.
-
-## Demo store
-
-Tollmark is a demo clothing store (`apps/shop`, live at https://tollmark-shop.vercel.app) that sells four garments and checks out through the storefront SDK. Its Buy button creates the checkout on the shop's server, and its order page marks an order packed once PayOn reports it paid. Tollmark is also a PayOn merchant that anyone can open: on the dashboard's sign-in page, **Open the demo store** signs in without an email code. Its withdrawals run through Pollar like any store's: the demo store's wallet signs in to Pollar as an external Solana wallet whose key stays on PayOn's server, which signs only that wallet's Sign In With Solana message and transfers of up to 5 devnet USDC from its USDC account (20 USDC an hour). So a visitor can sell USDC through Pollar's bank flow (a simulated payout on Pollar's test environment) or send USDC to an address. The server refuses to replace the demo store's key, and a wallet verified from the demo store's Android app is checked but not saved, so the next visitor starts fresh.
-
-To set it up, set `DEMO_MERCHANT_EMAIL` and `NEXT_PUBLIC_DEMO_STORE=true` in `apps/web/.env.local`, then run `npm run seed:demo` once. It creates the demo user, a devnet settlement wallet (its key kept outside the repo) and the merchant, and writes the store key into `apps/shop/.env.local`. Start the shop with `npm run dev:shop`.
-
-## Checkout SDK
-
-Install it with `npm install payon-checkout` ([npm](https://www.npmjs.com/package/payon-checkout)); inside this repository it is the workspace package `@devpack/checkout-sdk`. Call it from the store server. The amount is a string in USDC base units, and the order ID should provide a stable creation key.
-
-```ts
-import { MerchantCheckout } from "payon-checkout";
-
-const checkout = new MerchantCheckout(process.env.CHECKOUT_ORIGIN!, process.env.STORE_KEY!);
-const { payment, checkoutUrl } = await checkout.createPayment({
-  amount: "12500000",
-  orderReference: "shop-order-104",
-  idempotencyKey: "shop-order-104:create",
-});
-
-// Redirect the buyer to checkoutUrl. Read this status from your store's server.
-const status = await checkout.getPayment(payment.id);
+```
+PayOn app (apps/pay)  ──HTTPS──▶  PayOn server (apps/pay-api, paywithpayon.vercel.app)
+  Expo, React Native               CoinGecko API (key held here), Jupiter, Solana RPC
+  Mobile Wallet Adapter ─────▶ wallet signs and sends ─────▶ Solana
+                                     ▲
+Tollmark store (apps/store) ─────────┘ creates sales through PayOn Business (apps/web),
+                                       which shows them in the seller's dashboard
 ```
 
-Fulfill an order once after its state is `paid`. A buyer redirect indicates navigation only. The full guide, with the HTTP API, statuses and errors, is served at `/docs`.
+## Run it yourself
 
-## AI agents (MCP)
+Requires Node 20.19+ and npm.
 
-An agent that sells a service charges for each job through PayOn's MCP server at `/mcp` (Streamable HTTP, stateless, protocol 2025-11-25, 2025-06-18 or 2025-03-26). It authenticates with the store key as a Bearer token and has two tools.
+```bash
+git clone https://github.com/mikemoulder/payon && cd payon && npm install
 
-- `create_checkout` takes a `service_id` and the agent's own `job_id`, and returns the hosted checkout link for the buyer. The price comes from the operator's `AGENT_SERVICES` setting, never from the agent. The job ID is the creation key, so a retry returns the same checkout.
-- `get_checkout_status` returns the verified status, `deliver: true` only once a finalized, exact USDC transfer is recorded, and the receipt with the transaction signature and explorer link. While a payment is unresolved, each call runs one throttled on-chain check, so the status advances without a scheduler.
+# PayOn's server
+cp apps/pay-api/.env.example apps/pay-api/.env.local   # add COINGECKO_API_KEY and BILL_SECRET
+npm run dev -w apps/pay-api                             # http://localhost:3010
 
-```sh
-claude mcp add --transport http payon https://<your PayOn origin>/mcp \
-  --header "Authorization: Bearer $PAYON_STORE_KEY"
+# The Android app (an Android device or emulator with a Solana wallet installed)
+cp apps/pay/.env.example apps/pay/.env                  # EXPO_PUBLIC_API_ORIGIN = your server
+cd apps/pay && npx expo run:android
+# or build an APK: npx eas-cli build -p android --profile preview
 ```
 
-`apps/agent-example` is a working agent built on the official MCP TypeScript SDK. It sells a `wallet-report` service: it creates the checkout for a job, prints the link for the buyer, polls the status with backoff, and runs the report from finalized devnet state only once the payment is verified. Each job's result is stored once and returned on later runs.
+The app holds no keys: `apps/pay/.env.example` has only the server's address. `apps/pay-api/.env.example` lists the server's settings: the CoinGecko API key (Analyst plan, for wallet balances), the bill-signing secret, optional RPC URLs and Jupiter key, the Supabase project behind PayOn Business sales, and the address wallets are shown for PayOn.
 
-```sh
-PAYON_MCP_URL=http://localhost:3000/mcp PAYON_STORE_KEY=store_... npm run agent:example -- <wallet address>
-```
+Tests: `npm test -w apps/pay` (app), `npm test -w apps/pay-api` (server: bills, the token decision, payments, sales).
 
-Agent checkouts appear in the merchant ledger as "Agent job". Replacing the store key in the dashboard revokes the old key for both the SDK and agents. Status lookups only return agent checkouts of the calling store.
+## What was built since 1 December
 
-## Run locally
+- **PayOn**, the customer Android app (`apps/pay`): welcome with live token prices, wallet balance in your currency, scan to pay, the token choice with reasons for refused tokens, a live quote, one-approval payment, receipts and history, deposit, withdraw, swap, imported tokens, practice money, light and dark themes.
+- **PayOn's server** (`apps/pay-api`): CoinGecko-driven token screening and ranking, Jupiter ExactOut payment building, on-chain payment finding, bills, and the seller's till page.
+- **Tollmark store** (`apps/store`): a 50-piece clothing store that checks out through PayOn Business sales and the any-token flow (`packages/checkout-sdk/src/any-token.ts`).
+- **PayOn Business updates**: any-token sales in the dashboard, the new PayOn homepage with the business page moved to `/business`, the Android merchant app restyled and moved to Mobile Wallet Adapter.
 
-Use Node.js 22.13 or newer and install dependencies from the workspace root.
+## What existed before 1 December
 
-```sh
-npm ci
-npm run dev
-```
+PayOn Business, our November entry, ends at commit `91986da`: the merchant dashboard and checkout (`apps/web`), the Android merchant app (`apps/merchant`), the November demo shop (`apps/shop`), the checkout SDK and the MCP agent endpoint. Its write-up is in [docs/payon-business.md](docs/payon-business.md). PayOn reuses its sales API and dashboard so a shop that already takes PayOn Business payments accepts any token with no change.
 
-The homepage at `/` is a static page built with the taste-skill kit (`apps/web/public/index.html`). Open `/preview` to see the checkout with example data. To accept a real devnet payment, configure the services below before opening `/dashboard`.
+## Security
 
-1. Apply [the checkout SQL migration](supabase/migrations/202611270001_verified_checkout.sql), [the Solana Pay migration](supabase/migrations/202611270002_solana_pay_reference.sql), [the wallet deposits migration](supabase/migrations/202611270003_wallet_deposits.sql) and [the hosted state migration](supabase/migrations/202611280004_hosted_state.sql), in that order, to a dev Supabase project. Set the email login template to display `{{ .Token }}` for code-based sign-in.
-2. Create a **Test** Pollar app with Solana enabled and register the hosted checkout origin. Enable email sign-in and provision separate merchant and buyer wallets. Fund the buyer with devnet USDC. Configure fee sponsorship or fund the payer with devnet SOL for fees, depending on your Pollar settings. [Pollar quickstart](https://docs.pollar.xyz/docs/getting-started/quickstart) · [Solana support](https://docs.pollar.xyz/docs/core-concepts/chain-support)
-3. Fill in the relevant values from [.env.example](.env.example) in `apps/web/.env.local` and `apps/merchant/.env.local`. Use the same Supabase project in both. Keep backend secrets in the web app. Use a reachable HTTPS checkout URL for Android and set `APP_ORIGIN` to that same public origin when deploying.
-4. Open `/dashboard` and choose **Continue with Pollar**. Pollar is the only sign-in: the backend verifies the Pollar access token with Pollar's `POST /v3/tokens/verify`, then finds or creates the Supabase user with that verified email and starts its session without sending a second email. Create a merchant account. The store key appears once. In a separate browser profile, complete a test payment with a different buyer identity and check the verified receipt in the dashboard. The dashboard shows balances, 30 days of verified receipts per day and per channel (`GET /api/v1/merchant/analytics`), every payment, the store sign and the checkout SDK.
-5. To reconcile interrupted checkouts and scan store wallets, call `/api/internal/reconcile` every few minutes with `Authorization: Bearer <CRON_SECRET>`. [scripts/reconcile.sh](scripts/reconcile.sh) does it from any scheduler; the live deployment runs it from cron every 5 minutes.
-
-For Android setup and device checks, see [the merchant app README](apps/merchant/README.md).
-
-## Deployment
-
-Both sites run on Vercel's free plan from this repository: project roots `apps/web` and `apps/shop`, with the variables from [.env.example](.env.example) and [apps/shop/.env.example](apps/shop/.env.example). `APP_ORIGIN` is the public URL, which must also be in the Pollar app's allowed origins. The shop keeps its orders in Postgres when `SUPABASE_URL` and `SUPABASE_SECRET_KEY` are set. The Android APK is built with EAS (`eas build -p android --profile preview` in `apps/merchant`; `dappstore` builds the release APK for the Solana dApp Store).
-
-## Verification
-
-```sh
-npm run typecheck
-npm test
-npm run build
-```
-
-The tests exercise on-chain proof matching, Postgres invariants and row security, signer challenges, the demo wallet's signing limits, the storefront client contract, and the MCP tools (protocol handling, idempotent job checkouts, scoping and the service catalog). `npm run test -w @devpack/merchant` covers the Android ledger, keypad, top-up transaction and Pollar request handling. SOL-to-USDC conversion is not built yet.
-
-## Project documents
-
-- [Product plan](PRODUCT_PLAN.md) covers the merchant app, printed payment QR, online checkout SDK, conversion, and cash-out.
-- [Architecture](ARCHITECTURE.md) describes wallet ownership, payment reconciliation, API boundaries, failure handling, and implementation order.
-- [Terms](https://getpayon.vercel.app/terms) and [privacy](https://getpayon.vercel.app/privacy).
+- No API key is in the APK or the repository. CoinGecko, Jupiter and RPC are called from PayOn's server; the app's only setting is the server's address.
+- PayOn never holds keys or funds: the wallet signs and sends, and the swap pays the seller directly.
+- Bills are signed and expire after 15 minutes; a payment counts only when found on chain with the exact amount for that bill.
