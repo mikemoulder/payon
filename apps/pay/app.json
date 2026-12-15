@@ -6,10 +6,10 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "payon-app",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#4B0F1F",
+        "backgroundColor": "#000000",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -42,11 +42,12 @@
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
+          "imageWidth": 120,
           "resizeMode": "contain",
-          "backgroundColor": "#4B0F1F",
+          "backgroundColor": "#FFFFFF",
           "dark": {
-            "backgroundColor": "#4B0F1F"
+            "image": "./assets/images/android-icon-foreground.png",
+            "backgroundColor": "#000000"
           }
         }
       ],
@@ -54,7 +55,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "PayOn uses the camera to scan a seller’s bill.",
+          "cameraPermission": "PayOn uses the camera to scan a seller\u2019s bill.",
           "recordAudioAndroid": false
         }
       ],

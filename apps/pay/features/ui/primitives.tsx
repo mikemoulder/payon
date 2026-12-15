@@ -12,17 +12,17 @@ import { fonts, radius, space, useTheme } from './theme'
 export type Icon = ComponentType<LucideProps>
 
 const variants = {
-  display: { fontFamily: fonts.stamp, fontSize: 50, letterSpacing: -1.5, lineHeight: 58 },
-  title: { fontFamily: fonts.stamp, fontSize: 24, letterSpacing: -0.5, lineHeight: 30 },
-  note: { fontFamily: fonts.stamp, fontSize: 18, letterSpacing: -0.3, lineHeight: 24 },
-  headline: { fontFamily: fonts.bold, fontSize: 18, letterSpacing: -0.1, lineHeight: 23 },
-  body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 23 },
-  bodyStrong: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22 },
-  callout: { fontFamily: fonts.medium, fontSize: 14.5, lineHeight: 20 },
-  caption: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18 },
+  display: { fontFamily: fonts.semibold, fontSize: 50, letterSpacing: -2, lineHeight: 58 },
+  amount: { fontFamily: fonts.semibold, fontSize: 32, letterSpacing: -1.1, lineHeight: 38 },
+  title: { fontFamily: fonts.bold, fontSize: 26, letterSpacing: -0.8, lineHeight: 32 },
+  headline: { fontFamily: fonts.semibold, fontSize: 17, letterSpacing: -0.4, lineHeight: 22 },
+  body: { fontFamily: fonts.regular, fontSize: 16, letterSpacing: -0.3, lineHeight: 22 },
+  bodyStrong: { fontFamily: fonts.medium, fontSize: 16, letterSpacing: -0.3, lineHeight: 21 },
+  callout: { fontFamily: fonts.regular, fontSize: 14.5, letterSpacing: -0.15, lineHeight: 19 },
+  caption: { fontFamily: fonts.regular, fontSize: 12.5, letterSpacing: -0.05, lineHeight: 17 },
 } satisfies Record<string, TextStyle>
 
-type Tone = 'ink' | 'secondary' | 'tertiary' | 'positive' | 'pending' | 'negative' | 'inverse' | 'paperInk' | 'paperMuted'
+type Tone = 'ink' | 'secondary' | 'tertiary' | 'positive' | 'pending' | 'negative' | 'inverse'
 
 export function Text({ variant = 'body', tone = 'ink', numeric, style, ...props }: TextProps & { variant?: keyof typeof variants; tone?: Tone; numeric?: boolean }) {
   const theme = useTheme()
@@ -54,29 +54,29 @@ type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
 
 export function Button({ title, kind = 'primary', size = 'lg', icon: IconComponent, busy, disabled, style, onPress, ...props }: ButtonProps) {
   const theme = useTheme()
-  const height = size === 'lg' ? 54 : size === 'md' ? 44 : 36
-  const background = kind === 'primary' ? theme.action : kind === 'secondary' ? theme.raised : kind === 'danger' ? theme.negativeSoft : 'transparent'
+  const height = size === 'lg' ? 54 : size === 'md' ? 44 : 34
+  const background = kind === 'primary' ? theme.action : kind === 'secondary' ? theme.surface : kind === 'danger' ? theme.negativeSoft : 'transparent'
   const color = kind === 'primary' ? theme.inverse : kind === 'danger' ? theme.negative : theme.ink
   return <Pressable
     accessibilityRole="button" accessibilityState={{ disabled: Boolean(disabled || busy), busy: Boolean(busy) }}
     disabled={disabled || busy}
     onPress={(event) => { void Haptics.selectionAsync().catch(() => undefined); onPress?.(event) }}
     style={({ pressed }) => [{
-      height, borderRadius: radius.pill, backgroundColor: background, paddingHorizontal: size === 'sm' ? 14 : 22,
+      height, borderRadius: size === 'lg' ? 16 : radius.sm, backgroundColor: background, paddingHorizontal: size === 'sm' ? 14 : 22,
       flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-      opacity: disabled ? 0.4 : pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }],
+      opacity: disabled ? 0.3 : pressed ? 0.82 : 1, transform: [{ scale: pressed ? 0.985 : 1 }],
     }, style]}
     {...props}>
     {busy ? <ActivityIndicator color={color} /> : <>
       {IconComponent && <IconComponent size={size === 'sm' ? 16 : 19} color={color} strokeWidth={2.2} />}
-      <RNText style={{ fontFamily: fonts.bold, fontSize: size === 'sm' ? 15 : 18, color }}>{title}</RNText>
+      <RNText style={{ fontFamily: fonts.semibold, fontSize: size === 'sm' ? 15 : 17, letterSpacing: -0.35, color }}>{title}</RNText>
     </>}
   </Pressable>
 }
 
 export function Card({ children, style, padded = true }: PropsWithChildren<{ style?: StyleProp<ViewStyle>; padded?: boolean }>) {
   const theme = useTheme()
-  return <View style={[{ backgroundColor: theme.surface, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.hairline, overflow: 'hidden' }, padded && { padding: space.lg }, style]}>{children}</View>
+  return <View style={[{ backgroundColor: theme.surface, borderRadius: radius.md, boxShadow: theme.shadow }, padded && { padding: space.lg }, style]}>{children}</View>
 }
 
 export function SectionHeader({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
@@ -89,7 +89,7 @@ export function SectionHeader({ title, action, onAction }: { title: string; acti
 export function IconBubble({ icon: IconComponent, tone = 'neutral', size = 40 }: { icon: Icon; tone?: 'neutral' | 'positive' | 'pending' | 'negative' | 'ink'; size?: number }) {
   const theme = useTheme()
   const map: Record<string, [string, string]> = {
-    neutral: [theme.sunken, theme.ink], positive: [theme.positiveSoft, theme.positive],
+    neutral: [theme.surface, theme.ink], positive: [theme.ink, theme.inverse],
     pending: [theme.pendingSoft, theme.pending], negative: [theme.negativeSoft, theme.negative], ink: [theme.ink, theme.inverse],
   }
   const [background, color] = map[tone]
@@ -101,8 +101,8 @@ export function IconBubble({ icon: IconComponent, tone = 'neutral', size = 40 }:
 export type PillTone = 'positive' | 'pending' | 'negative' | 'neutral'
 export function Pill({ label, tone = 'neutral', dot, align = 'flex-start' }: { label: string; tone?: PillTone; dot?: boolean; align?: 'flex-start' | 'center' | 'flex-end' }) {
   const theme = useTheme()
-  const [background, color] = tone === 'positive' ? [theme.positiveSoft, theme.positive] : tone === 'pending' ? [theme.pendingSoft, theme.pending]
-    : tone === 'negative' ? [theme.negativeSoft, theme.negative] : [theme.sunken, theme.secondary]
+  const [background, color] = tone === 'positive' ? [theme.ink, theme.inverse] : tone === 'pending' ? [theme.raised, theme.ink]
+    : tone === 'negative' ? [theme.negativeSoft, theme.negative] : [theme.surface, theme.secondary]
   return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: align, backgroundColor: background, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 }}>
     {dot && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />}
     <RNText style={{ fontFamily: fonts.semibold, fontSize: 12, color }}>{label}</RNText>
@@ -113,10 +113,10 @@ export function Pill({ label, tone = 'neutral', dot, align = 'flex-start' }: { l
 export function Row({ icon, label, value, onPress, destructive, trailing, last, choice }: { icon?: Icon; label: string; value?: string; onPress?: () => void; destructive?: boolean; trailing?: ReactNode; last?: boolean; choice?: boolean }) {
   const theme = useTheme()
   return <Pressable disabled={!onPress} onPress={onPress} accessibilityRole={onPress ? 'button' : undefined}
-    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, minHeight: 56, backgroundColor: pressed ? theme.sunken : 'transparent' })}>
+    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, minHeight: 56, backgroundColor: pressed ? theme.raised : 'transparent' })}>
     {icon && <IconBubble icon={icon} size={32} tone={destructive ? 'negative' : 'neutral'} />}
     <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, alignSelf: 'stretch', borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderBottomColor: theme.hairline }}>
-      <Text variant="bodyStrong" tone={destructive ? 'negative' : 'ink'} style={{ flex: 1 }}>{label}</Text>
+      <Text variant="body" tone={destructive ? 'negative' : 'ink'} style={{ flex: 1 }}>{label}</Text>
       {value !== undefined && <Text variant="callout" tone="secondary" numberOfLines={1} style={{ maxWidth: '55%' }}>{value}</Text>}
       {trailing}
       {onPress && !destructive && !choice && <ChevronRight size={18} color={theme.tertiary} />}
@@ -126,9 +126,9 @@ export function Row({ icon, label, value, onPress, destructive, trailing, last, 
 
 export function Group({ children, title, footer }: PropsWithChildren<{ title?: string; footer?: string }>) {
   return <View style={{ gap: space.sm }}>
-    {title && <Text variant="headline" style={{ paddingHorizontal: space.xs }}>{title}</Text>}
-    <Card padded={false}>{children}</Card>
-    {footer && <Text variant="caption" tone="tertiary" style={{ paddingHorizontal: space.xs }}>{footer}</Text>}
+    {title && <Text variant="callout" tone="secondary" style={{ paddingHorizontal: space.lg }}>{title}</Text>}
+    <Card padded={false} style={{ overflow: 'hidden' }}>{children}</Card>
+    {footer && <Text variant="caption" tone="secondary" style={{ paddingHorizontal: space.lg }}>{footer}</Text>}
   </View>
 }
 
@@ -143,9 +143,9 @@ export function Empty({ icon, title, body, action }: { icon: Icon; title: string
 
 export function Notice({ tone, title, body, action }: { tone: 'pending' | 'negative' | 'neutral'; title: string; body?: string; action?: ReactNode }) {
   const theme = useTheme()
-  const background = tone === 'pending' ? theme.pendingSoft : tone === 'negative' ? theme.negativeSoft : theme.sunken
+  const background = tone === 'negative' ? theme.negativeSoft : theme.surface
   return <View accessibilityRole="alert" style={{ backgroundColor: background, borderRadius: radius.md, padding: space.lg, gap: 6 }}>
-    <Text variant="bodyStrong" tone={tone === 'neutral' ? 'ink' : tone}>{title}</Text>
+    <Text variant="bodyStrong" tone={tone === 'negative' ? 'negative' : 'ink'}>{title}</Text>
     {body && <Text variant="callout" tone="secondary">{body}</Text>}
     {action}
   </View>
@@ -159,4 +159,22 @@ export function Loading() {
 export function Divider({ inset = 0 }: { inset?: number }) {
   const theme = useTheme()
   return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.hairline, marginLeft: inset }} />
+}
+
+/** The main action, fixed to the bottom of the screen above the gesture bar. */
+export function BottomBar({ children }: PropsWithChildren) {
+  const theme = useTheme()
+  const insets = useSafeAreaInsets()
+  return <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: theme.glass, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.hairline, paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: insets.bottom + space.md }}>
+    {children}
+  </View>
+}
+
+/** Label on the left, value on the right: one line of a summary. */
+export function Line({ label, value, strong, last }: { label: string; value: ReactNode; strong?: boolean; last?: boolean }) {
+  const theme = useTheme()
+  return <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.lg, minHeight: 50, paddingVertical: 12, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderBottomColor: theme.hairline }}>
+    <Text variant="body" tone="secondary">{label}</Text>
+    {typeof value === 'string' ? <Text variant={strong ? 'headline' : 'bodyStrong'} numeric style={{ flexShrink: 1, textAlign: 'right' }}>{value}</Text> : value}
+  </View>
 }

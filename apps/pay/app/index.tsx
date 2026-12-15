@@ -1,21 +1,20 @@
-import { useQuery } from '@tanstack/react-query'
+import * as Clipboard from 'expo-clipboard'
+import * as Haptics from 'expo-haptics'
 import { type Href, useFocusEffect, useRouter } from 'expo-router'
-import { ScanLine, Settings2, Wallet } from 'lucide-react-native'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Copy, Plus, ScanLine, Settings2, Wallet } from 'lucide-react-native'
 import { useCallback, useState } from 'react'
-import { Pressable, useWindowDimensions, View } from 'react-native'
-import Animated, { LinearTransition } from 'react-native-reanimated'
+import { Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ConnectButton } from '@/components/connect-button'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
-import { api, type WalletToken } from '@/features/pay/api'
+import type { WalletToken } from '@/features/pay/api'
 import { type Paid, readHistory } from '@/features/pay/history'
-import { compactUsd, fiat, tokenAmount } from '@/features/pay/money'
+import { fiat, short, tokenAmount } from '@/features/pay/money'
+import { useWallet } from '@/features/pay/use-wallet'
 import { useSettings } from '@/features/settings/settings'
-import { Note } from '@/features/ui/note'
-import { Pocket } from '@/features/ui/pocket'
-import { Button, Card, Divider, Empty, Notice, Pill, Screen, SectionHeader, Text } from '@/features/ui/primitives'
-import { noteInk, radius, space, useTheme, wornInk } from '@/features/ui/theme'
-import { TokenIcon } from '@/features/ui/token-icon'
+import { BottomBar, Button, Card, Empty, type Icon, Notice, Pill, Screen, Text } from '@/features/ui/primitives'
+import { radius, space, useTheme } from '@/features/ui/theme'
+import { TokenRow } from '@/features/ui/token-row'
 import { payErrorMessage } from '@/features/wallet/wallet-errors'
 
 export default function Home() {
@@ -24,19 +23,13 @@ export default function Home() {
   return account ? <Balance address={account.address} /> : <Welcome />
 }
 
-function Header() {
+function SettingsButton() {
   const theme = useTheme()
   const router = useRouter()
-  const { network } = useSettings()
-  return <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-      <Text variant="title">PayOn</Text>
-      {network === 'devnet' && <Pill label="Practice" tone="pending" />}
-    </View>
-    <Pressable accessibilityRole="button" accessibilityLabel="Settings" hitSlop={10} onPress={() => router.push('/settings' as Href)} style={{ width: 44, height: 44, alignItems: 'flex-end', justifyContent: 'center' }}>
-      <Settings2 size={23} color={theme.ink} strokeWidth={2} />
-    </Pressable>
-  </View>
+  return <Pressable accessibilityRole="button" accessibilityLabel="Settings" hitSlop={10} onPress={() => router.push('/settings' as Href)}
+    style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
+    <Settings2 size={20} color={theme.ink} strokeWidth={2} />
+  </Pressable>
 }
 
 function Welcome() {
@@ -54,34 +47,47 @@ function Welcome() {
     try { await connect() } catch (cause) { setError(payErrorMessage(cause, practice)) } finally { setBusy(false) }
   }
 
-  return <View style={{ flex: 1, backgroundColor: theme.background, paddingTop: insets.top + space.md }}>
-    <View style={{ paddingHorizontal: space.xl, gap: space.xxl }}>
-      <Header />
-      <View style={{ gap: space.md }}>
-        <Text variant="display" style={{ fontSize: 44, lineHeight: 48 }}>Pay any bill with any token</Text>
-        <Text variant="body" tone="secondary" style={{ fontSize: 18, lineHeight: 26 }}>Scan a price in naira and pay with whatever is in your wallet. The seller gets exact USDC.</Text>
-      </View>
-      {error ? <Notice tone="negative" title="Not connected" body={error} /> : null}
+  return <View style={{ flex: 1, backgroundColor: theme.background, paddingTop: insets.top + space.md, paddingHorizontal: space.xl, paddingBottom: insets.bottom + space.lg }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Wordmark />
+      <SettingsButton />
     </View>
-    <Fan />
-    <Pocket>
-      <View style={{ gap: space.md }}>
-        <ConnectButton busy={busy} onPress={() => void start()} />
-        <Button kind="secondary" title={practice ? 'Switch to real money' : 'Try it with practice money'} onPress={() => { setError(''); setNetwork(practice ? 'mainnet' : 'devnet') }} />
-        <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>{practice ? 'Practice uses Solana devnet. Set your wallet app to Devnet first.' : 'Your keys stay in your wallet. PayOn never holds your money.'}</Text>
+    <View style={{ flex: 1, justifyContent: 'center', gap: space.xxl }}>
+      <View style={{ gap: space.md, alignItems: 'center' }}>
+        {practice && <Pill label="Practice money" tone="pending" align="center" />}
+        <Text variant="display" style={{ textAlign: 'center', fontSize: 44, lineHeight: 48 }}>Pay any bill with any token</Text>
+        <Text variant="body" tone="secondary" style={{ textAlign: 'center', fontSize: 17, lineHeight: 25, maxWidth: 320 }}>Scan a seller’s code and pay with whatever is in your wallet. The seller gets exact USDC.</Text>
       </View>
-    </Pocket>
+      <Sample />
+    </View>
+    <View style={{ gap: space.md }}>
+      {error ? <Notice tone="negative" title="Not connected" body={error} /> : null}
+      <ConnectButton busy={busy} onPress={() => void start()} />
+      <Button kind="ghost" size="md" title={practice ? 'Switch to real money' : 'Try it with practice money'} onPress={() => { setError(''); setNetwork(practice ? 'mainnet' : 'devnet') }} />
+      <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>{practice ? 'Practice uses Solana devnet. Set your wallet app to Devnet first.' : 'Your keys stay in your wallet. PayOn never holds your money.'}</Text>
+    </View>
   </View>
 }
 
-const fan = [['JUP', 'Jupiter', -17, -74, 46], ['USDC', 'USD Coin', -6, -26, 14], ['BONK', 'Bonk', 6, 26, 14], ['SOL', 'Solana', 17, 74, 46]] as const
+function Wordmark() {
+  const theme = useTheme()
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+    <View style={{ width: 30, height: 30, borderRadius: 9, backgroundColor: theme.ink, alignItems: 'center', justifyContent: 'center' }}><Text variant="headline" tone="inverse" style={{ fontSize: 18 }}>P</Text></View>
+    <Text variant="headline" style={{ fontSize: 20 }}>PayOn</Text>
+  </View>
+}
 
-/** Four tokens as four notes, held like cash and standing in the wallet's pocket. */
-function Fan() {
-  const { width } = useWindowDimensions()
-  return <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ flex: 1, alignItems: 'center', marginTop: space.xxl, overflow: 'hidden' }}>
-    {fan.map(([symbol, name, angle, x, y]) => <View key={symbol} style={{ position: 'absolute', top: 14, transform: [{ translateX: x * (width / 412) }, { translateY: y }, { rotate: `${angle}deg` }] }}>
-      <Note mint={symbol} symbol={symbol} image={null} title="" detail={name} upright style={{ width: 168 }} height={420} />
+/** What a bill looks like to the customer: three tokens, one price. */
+function Sample() {
+  const theme = useTheme()
+  const rows: [string, string, string][] = [['BONK', '2,824,850 BONK', 'Best'], ['SOL', '0.0868 SOL', ''], ['USDC', '5 USDC', '']]
+  return <View accessible accessibilityLabel="Example: a $5 bill can be paid with BONK, SOL or USDC." style={{ gap: space.sm }}>
+    <Text variant="callout" tone="secondary" style={{ textAlign: 'center', marginBottom: space.xs }}>A $5 bill, three ways to pay it</Text>
+    {rows.map(([symbol, amount, tag]) => <View key={symbol} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: 12, borderRadius: radius.md, backgroundColor: theme.surface, borderWidth: 1.5, borderColor: tag ? theme.ink : 'transparent' }}>
+      <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: theme.ink, alignItems: 'center', justifyContent: 'center' }}><Text variant="bodyStrong" tone="inverse">{symbol[0]}</Text></View>
+      <Text variant="bodyStrong" style={{ flex: 1 }}>{symbol}</Text>
+      {tag ? <Pill label={tag} tone="positive" /> : null}
+      <Text variant="bodyStrong" numeric>{amount}</Text>
     </View>)}
   </View>
 }
@@ -91,9 +97,9 @@ function Balance({ address }: { address: string }) {
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const { currency, network } = useSettings()
-  const [open, setOpen] = useState<string | null>(null)
   const [history, setHistory] = useState<Paid[]>([])
-  const wallet = useQuery({ queryKey: ['wallet', network, address], queryFn: () => api.wallet(address, network), refetchInterval: 60_000 })
+  const [copied, setCopied] = useState(false)
+  const wallet = useWallet()
   const { refetch } = wallet
   useFocusEffect(useCallback(() => {
     void refetch()
@@ -102,54 +108,75 @@ function Balance({ address }: { address: string }) {
 
   const data = wallet.data
   const rate = data?.perUsd[currency] ?? 0
-  const locked = data ? data.totalUsd - data.spendableUsd : 0
+  const practice = network === 'devnet'
+  const copy = () => { void Clipboard.setStringAsync(address); void Haptics.selectionAsync().catch(() => undefined); setCopied(true); setTimeout(() => setCopied(false), 1600) }
 
   return <View style={{ flex: 1, backgroundColor: theme.background }}>
-    <Screen refreshing={wallet.isRefetching} onRefresh={() => void refetch()} style={{ paddingBottom: insets.bottom + 150 }}>
-      <Header />
-      <View style={{ gap: space.xs }}>
-        <Text variant="bodyStrong" tone="secondary">You can spend</Text>
-        {data ? <Text variant="display" numeric adjustsFontSizeToFit numberOfLines={1}>{fiat(data.spendableUsd * rate, currency)}</Text>
-          : <View style={{ height: 52, width: 220, borderRadius: radius.md, backgroundColor: theme.sunken }} />}
-        {data && locked > 0.01 && <Text variant="callout" tone="secondary">{fiat(locked * rate, currency)} more is in tokens too thinly traded to pay with.</Text>}
+    <Screen refreshing={wallet.isRefetching} onRefresh={() => void refetch()} style={{ paddingBottom: insets.bottom + 120 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Copy wallet address ${address}`} onPress={copy}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: pressed ? theme.raised : theme.surface })}>
+          <Wallet size={16} color={theme.ink} />
+          <Text variant="callout" numeric>{copied ? 'Address copied' : short(address)}</Text>
+          {!copied && <Copy size={14} color={theme.secondary} />}
+        </Pressable>
+        <SettingsButton />
       </View>
-      {wallet.isError && <Notice tone="negative" title="Your balance did not load" body={payErrorMessage(wallet.error, network === 'devnet').replace('before the payment was sent. Nothing was spent. ', 'while reading your wallet. ')} />}
+
+      <View style={{ alignItems: 'center', gap: space.xs, paddingTop: space.lg }}>
+        <Text variant="bodyStrong" tone="secondary">{practice ? 'Practice balance' : 'Total balance'}</Text>
+        {data ? <Text variant="display" numeric adjustsFontSizeToFit numberOfLines={1} style={{ textAlign: 'center' }}>{fiat(data.totalUsd * rate, currency, true)}</Text>
+          : <View style={{ height: 60, width: 200, borderRadius: radius.md, backgroundColor: theme.surface }} />}
+        {data && data.totalUsd - data.spendableUsd > 0.01 && <Text variant="callout" tone="secondary" numeric>{fiat(data.spendableUsd * rate, currency, true)} ready to pay with</Text>}
+        {practice && <View style={{ marginTop: space.xs }}><Pill label="Practice money" tone="pending" /></View>}
+      </View>
+
+      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: space.xxl }}>
+        <Action icon={ArrowDownLeft} label="Deposit" onPress={() => router.push('/deposit' as Href)} />
+        <Action icon={ArrowUpRight} label="Withdraw" onPress={() => router.push('/withdraw' as Href)} />
+        <Action icon={ArrowLeftRight} label="Swap" onPress={() => router.push('/swap' as Href)} />
+      </View>
+
+      {wallet.isError && <Notice tone="negative" title="Your balance did not load" body={payErrorMessage(wallet.error, practice).replace('before the payment was sent. Nothing was spent. ', 'while reading your wallet. ')} />}
       {data && Number(data.sol) < 60_000 && <Notice tone="pending" title="Add a little SOL" body="Solana charges a small network fee in SOL for every payment." />}
-      {data && (data.tokens.length ? <View>
-        {data.tokens.map((token, index) => <TokenNote key={token.mint} token={token} rate={rate} index={index} open={open === token.mint || index === data.tokens.length - 1} under={index > 0 && open === data.tokens[index - 1].mint}
-          onPress={() => setOpen((current) => current === token.mint ? null : token.mint)} />)}
-      </View> : <Card><Empty icon={Wallet} title="Nothing to spend yet" body="Tokens you add to this wallet show up here with what they can buy." /></Card>)}
-      {history.length > 0 && <View style={{ gap: space.lg }}>
-        <SectionHeader title="Recent payments" />
-        <Card padded={false}>{history.map((paid, index) => <View key={paid.signature}>{index > 0 && <Divider inset={70} />}
-          <Pressable accessibilityRole="button" onPress={() => router.push(`/receipt/${paid.signature}` as Href)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, backgroundColor: pressed ? theme.sunken : 'transparent' })}>
-            <TokenIcon image={paid.image} symbol={paid.symbol} />
-            <View style={{ flex: 1 }}><Text variant="bodyStrong" numberOfLines={1}>{paid.label}</Text><Text variant="callout" tone="secondary">{tokenAmount(paid.amount, paid.decimals)} {paid.symbol}</Text></View>
-            <Text variant="bodyStrong" numeric>{fiat(Number(paid.fiatMinor) / 100, paid.currency, true)}</Text>
-          </Pressable></View>)}</Card>
+
+      <View style={{ gap: space.md }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Text variant="headline">Tokens</Text>
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.push('/import' as Href)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 32, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: pressed ? theme.raised : theme.surface })}>
+            <Plus size={15} color={theme.ink} strokeWidth={2.4} /><Text variant="callout">Import</Text>
+          </Pressable>
+        </View>
+        {!data && !wallet.isError && [0, 1, 2].map((i) => <View key={i} style={{ height: 72, borderRadius: radius.md, backgroundColor: theme.surface }} />)}
+        {data && (data.tokens.length ? data.tokens.map((token) => <Holding key={token.mint} token={token} rate={rate} />)
+          : <Card><Empty icon={Wallet} title="Nothing here yet" body="Deposit tokens to this wallet and they show up here with what they are worth." /></Card>)}
+      </View>
+
+      {history.length > 0 && <View style={{ gap: space.md }}>
+        <Text variant="headline">Recent payments</Text>
+        {history.map((paid) => <TokenRow key={paid.signature} image={paid.image} symbol={paid.symbol} title={paid.label} subtitle={`${tokenAmount(paid.amount, paid.decimals)} ${paid.symbol}`}
+          value={fiat(Number(paid.fiatMinor) / 100, paid.currency, true)} detail={new Date(paid.at).toLocaleDateString('en', { day: 'numeric', month: 'short' })} onPress={() => router.push(`/receipt/${paid.signature}` as Href)} />)}
       </View>}
-      {data && <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>Data by CoinGecko API</Text>}
+      {data && <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>Prices by CoinGecko API</Text>}
     </Screen>
-    <Pocket>
-      <Button title="Scan to pay" icon={ScanLine} onPress={() => router.push('/scan' as Href)} style={{ height: 62 }} />
-    </Pocket>
+    <BottomBar>
+      <Button title="Scan to pay" icon={ScanLine} onPress={() => router.push('/scan' as Href)} style={{ height: 58 }} />
+    </BottomBar>
   </View>
 }
 
-const noteHeight = 152, peek = 72
+function Action({ icon: IconComponent, label, onPress }: { icon: Icon; label: string; onPress: () => void }) {
+  const theme = useTheme()
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => { void Haptics.selectionAsync().catch(() => undefined); onPress() }} style={({ pressed }) => ({ alignItems: 'center', gap: space.sm, opacity: pressed ? 0.7 : 1 })}>
+    <View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: theme.ink, alignItems: 'center', justifyContent: 'center' }}><IconComponent size={24} color={theme.inverse} strokeWidth={2.2} /></View>
+    <Text variant="callout">{label}</Text>
+  </Pressable>
+}
 
-/** Notes overlap so each shows its name and worth. Touching one pulls it out to show what its market is like. */
-function TokenNote({ token, rate, index, open, under, onPress }: { token: WalletToken; rate: number; index: number; open: boolean; under: boolean; onPress: () => void }) {
+function Holding({ token, rate }: { token: WalletToken; rate: number }) {
   const { currency } = useSettings()
-  const usable = token.spendableUsd > 0
-  const colors = usable ? noteInk(token.symbol, token.mint) : wornInk
-  const market = token.liquidityUsd === null ? 'Sellers are paid in USDC, so it needs no swap.'
-    : usable ? `${compactUsd(token.liquidityUsd)} of real money in its pools.` : `Only ${compactUsd(token.liquidityUsd)} of real money in its pools, too little to pay with.`
-  return <Animated.View layout={LinearTransition.duration(220)} style={{ marginTop: index === 0 ? 0 : under ? 8 : peek - noteHeight }}>
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${token.symbol}, ${fiat(token.valueUsd * rate, currency)}. ${market}`} onPress={onPress}>
-      <Note mint={token.mint} symbol={token.symbol} image={token.image} title={fiat(token.valueUsd * rate, currency)} detail={tokenAmount(token.raw, token.decimals)} height={noteHeight} faded={!usable} style={{ boxShadow: '0 -3px 10px rgba(30, 4, 11, 0.35)' }}>
-        {open && <Text variant="callout" style={{ color: colors.ink, maxWidth: '62%' }}>{market}</Text>}
-      </Note>
-    </Pressable>
-  </Animated.View>
+  const unpriced = token.valueUsd === 0 && token.raw !== '0'
+  const note = token.imported && unpriced ? 'No price yet' : token.liquidityUsd !== null && token.spendableUsd === 0 && token.valueUsd > 0 ? 'Too thinly traded to pay' : token.imported ? 'Imported' : token.name
+  return <TokenRow image={token.image} symbol={token.symbol} title={token.symbol} subtitle={note}
+    value={unpriced ? '—' : fiat(token.valueUsd * rate, currency, true)} detail={tokenAmount(token.raw, token.decimals)} />
 }

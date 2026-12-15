@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { billToken, compactUsd, fiat, tokenAmount } from './money'
+import { billToken, compactUsd, fiat, plainAmount, tokenAmount, toUnits } from './money'
 
 describe('money', () => {
   it('formats fiat the way each currency is read', () => {
@@ -33,5 +33,16 @@ describe('billToken', () => {
     expect(billToken(`https://evil.com/b/${token}`, origin)).toBeNull()
     expect(billToken(`${origin}/b/short`, origin)).toBeNull()
     expect(billToken(`solana:${token}`, origin)).toBeNull()
+  })
+  it('reads typed amounts exactly', () => {
+    expect(toUnits('1.5', 6)).toBe('1500000')
+    expect(toUnits('0.000001', 6)).toBe('1')
+    expect(toUnits('.25', 9)).toBe('250000000')
+    expect(toUnits('1,000', 5)).toBe('100000000')
+    expect(toUnits('0.0000001', 6)).toBe(null)
+    expect(toUnits('0', 6)).toBe(null)
+    expect(toUnits('abc', 6)).toBe(null)
+    expect(plainAmount('1500000', 6)).toBe('1.5')
+    expect(plainAmount('100000000', 5)).toBe('1000')
   })
 })

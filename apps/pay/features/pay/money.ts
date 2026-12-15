@@ -36,6 +36,24 @@ export function compactUsd(value: number) {
   return `$${value.toFixed(0)}`
 }
 
+/** Typed text as base units, or null when it is not a usable amount. Never rounds: extra decimals make it invalid. */
+export function toUnits(text: string, decimals: number) {
+  const value = text.trim().replace(/,/g, '')
+  if (!/^\d*\.?\d*$/.test(value) || value === '' || value === '.') return null
+  const [whole = '', fraction = ''] = value.split('.')
+  if (fraction.length > decimals) return null
+  const units = BigInt((whole || '0') + fraction.padEnd(decimals, '0'))
+  return units > 0n ? units.toString() : null
+}
+
+/** Base units as plain text for an input box: every digit, no grouping. */
+export function plainAmount(units: string, decimals: number) {
+  const digits = units.padStart(decimals + 1, '0')
+  const whole = digits.slice(0, digits.length - decimals).replace(/^0+(?=\d)/, '')
+  const fraction = digits.slice(digits.length - decimals).replace(/0+$/, '')
+  return whole + (fraction ? '.' + fraction : '')
+}
+
 export const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`
 
 const origins = /^https:\/\/[^/]+\/b\/([A-Za-z0-9_-]{100,240})\/?$/

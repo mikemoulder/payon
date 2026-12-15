@@ -25,6 +25,31 @@ async function call(path: string, init?: RequestInit) {
   }
 }
 
+const exactInSchema = z.looseObject({
+  inputMint: z.string(), outputMint: z.string(), inAmount: z.string(), outAmount: z.string(), otherAmountThreshold: z.string(), priceImpactPct: z.string().nullish(),
+  swapMode: z.literal("ExactIn"), slippageBps: z.number(), routePlan: z.array(z.looseObject({ swapInfo: z.looseObject({ label: z.string().optional() }) })),
+});
+export type ExactInQuote = z.infer<typeof exactInSchema>;
+
+/** A quote that spends exactly `amount` of the input token, for the wallet's own swaps. */
+export async function exactInQuote(inputMint: string, outputMint: string, amount: bigint): Promise<ExactInQuote | null> {
+  const query = new URLSearchParams({ inputMint, outputMint, amount: amount.toString(), swapMode: "ExactIn", slippageBps: "50", restrictIntermediateTokens: "true" });
+  const response = await call("/swap/v1/quote?" + query);
+  if (response.status >= 500 || response.status === 429) throw new Error(`Jupiter answered ${response.status}`);
+  if (!response.ok) return null;
+  const quote = exactInSchema.safeParse(await response.json());
+  if (!quote.success || quote.data.inAmount !== amount.toString() || quote.data.inputMint !== inputMint || quote.data.outputMint !== outputMint) return null;
+  return quote.data;
+}
+
+/** The whole swap as one transaction, the wallet as its only signer. */
+export async function swapTransaction(quote: ExactInQuote, payer: string) {
+  const response = await call("/swap/v1/swap", { method: "POST", body: JSON.stringify({ quoteResponse: quote, userPublicKey: payer, wrapAndUnwrapSol: true, dynamicComputeUnitLimit: true,
+    prioritizationFeeLamports: { priorityLevelWithMaxLamports: { maxLamports: 500_000, priorityLevel: "high" } } }) });
+  if (!response.ok) throw new PayError(409, "The swap route changed. Try again.", "route");
+  return z.object({ swapTransaction: z.string() }).parse(await response.json()).swapTransaction;
+}
+
 /** A quote that delivers exactly `amount` of USDC, or null when no route can. */
 export async function exactOutQuote(inputMint: string, outputMint: string, amount: bigint): Promise<Quote | null> {
   const query = new URLSearchParams({ inputMint, outputMint, amount: amount.toString(), swapMode: "ExactOut", slippageBps: "100", maxAccounts: "40" });

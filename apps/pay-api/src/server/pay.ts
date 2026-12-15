@@ -67,7 +67,7 @@ async function refusePaid(token: string, bill: Bill) {
 }
 
 /** Balance screen: what the wallet holds, and how much of it could really pay for something. */
-export async function walletView(address: string, network: Network) {
+export async function walletView(address: string, network: Network, extra: string[] = []) {
   const wallet = walletAddress(address);
   const { perUsdc } = await rates();
   const perUsd = Object.fromEntries(Object.entries(perUsdc).map(([code, rate]) => [code, rate / perUsdc.USD]));
@@ -75,17 +75,29 @@ export async function walletView(address: string, network: Network) {
     const chain = await chainBalances(wallet, network);
     const usdc = chain.tokens.get(USDC.devnet) ?? 0n;
     const value = Number(usdc) / 1e6;
-    return { network, perUsd, totalUsd: value, spendableUsd: value, sol: chain.lamports.toString(),
-      tokens: [{ mint: USDC.devnet, symbol: "USDC", name: "Test USDC", image: null, decimals: 6, raw: usdc.toString(), valueUsd: value, spendableUsd: value, liquidityUsd: null, change24h: null }] };
+    // Practice SOL pays network fees only, so it is listed without a value.
+    const tokens = [{ mint: USDC.devnet, symbol: "USDC", name: "Test USDC", image: null, decimals: 6, raw: usdc.toString(), valueUsd: value, spendableUsd: value, liquidityUsd: null, change24h: null, imported: false },
+      { mint: SOL, symbol: "SOL", name: "Test SOL", image: null, decimals: 9, raw: chain.lamports.toString(), valueUsd: 0, spendableUsd: 0, liquidityUsd: null, change24h: null, imported: false },
+      ...extra.filter((mint) => mint !== USDC.devnet && mint !== SOL).map((mint) => ({ mint, symbol: mint.slice(0, 4).toUpperCase(), name: "Imported token", image: null, decimals: chain.decimals.get(mint) ?? 0,
+        raw: (chain.tokens.get(mint) ?? 0n).toString(), valueUsd: 0, spendableUsd: 0, liquidityUsd: null, change24h: null, imported: true }))];
+    return { network, perUsd, totalUsd: value, spendableUsd: value, sol: chain.lamports.toString(), tokens };
   }
   const chain = await chainBalances(wallet, network);
-  const held = (await value(wallet, chain)).filter((h) => h.valueUsd >= 0.01).slice(0, 20);
-  const [images, depths] = await Promise.all([markets(held.map((h) => h.mint)), Promise.all(held.map((h) => h.mint === USDC.mainnet ? null : depth(h.mint).catch(() => null)))]);
+  const priced = await value(wallet, chain);
+  const scanned = priced.filter((h) => h.valueUsd >= 0.01).slice(0, 20);
+  // Tokens the owner imported are always listed, even when worth under a cent or unknown to CoinGecko.
+  const wanted = extra.filter((mint) => !scanned.some((h) => h.mint === mint)).slice(0, 20);
+  const unpriced = wanted.filter((mint) => !priced.some((h) => h.mint === mint));
+  const names = unpriced.length ? await markets(unpriced).catch(() => new Map<string, { symbol: string; name: string }>()) : new Map<string, { symbol: string; name: string }>();
+  const imported: Holding[] = wanted.map((mint) => priced.find((h) => h.mint === mint) ?? { mint, symbol: names.get(mint)?.symbol ?? mint.slice(0, 4).toUpperCase(), name: names.get(mint)?.name ?? "Imported token",
+    decimals: chain.decimals.get(mint) ?? 0, raw: chain.tokens.get(mint) ?? 0n, priceUsd: 0, valueUsd: 0 });
+  const held = [...scanned, ...imported];
+  const [images, depths] = await Promise.all([markets(held.map((h) => h.mint)), Promise.all(held.map((h) => h.mint === USDC.mainnet ? null : h.valueUsd === 0 ? null : depth(h.mint).catch(() => null)))]);
   const tokens = held.map((h, i) => {
     const liquidityUsd = depths[i]?.cashUsd ?? 0;
     return { mint: h.mint, symbol: h.symbol, name: h.name, image: images.get(h.mint)?.image ?? null, decimals: h.decimals, raw: h.raw.toString(),
       // USDC needs no market: it is what the seller receives.
-      valueUsd: h.valueUsd, liquidityUsd: h.mint === USDC.mainnet ? null : liquidityUsd, change24h: null, spendableUsd: spendableUsd({ valueUsd: h.valueUsd, liquidityUsd, isUsdc: h.mint === USDC.mainnet }) };
+      valueUsd: h.valueUsd, liquidityUsd: h.mint === USDC.mainnet ? null : liquidityUsd, change24h: null, imported: !scanned.includes(h), spendableUsd: spendableUsd({ valueUsd: h.valueUsd, liquidityUsd, isUsdc: h.mint === USDC.mainnet }) };
   });
   return { network, perUsd, totalUsd: tokens.reduce((sum, t) => sum + t.valueUsd, 0), spendableUsd: tokens.reduce((sum, t) => sum + t.spendableUsd, 0), sol: chain.lamports.toString(), tokens };
 }
