@@ -1,8 +1,8 @@
-import type { DappIdentity } from '@solana-mobile/seeker-connect-react-native'
+import type { AppIdentity } from '@solana-mobile/mobile-wallet-adapter-protocol'
 import { createSolanaDevnet, type SolanaCluster } from '@wallet-ui/react-native-kit'
 
 export class AppConfig {
-  static identity: DappIdentity = {
+  static identity: AppIdentity = {
     name: 'PayOn',
     uri: process.env.EXPO_PUBLIC_APP_ORIGIN ?? 'https://merchant.example.com',
   }

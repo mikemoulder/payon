@@ -1,6 +1,6 @@
 import { isNetworkFailure, offlineMessage } from './network'
 
-/** Seeker Connect's error codes (and an empty devnet wallet) in the merchant's words. */
+/** Wallet error codes (and an empty devnet wallet) in the merchant's words. */
 export function walletErrorMessage(cause: unknown, fallback: string) {
   const code = typeof cause === 'object' && cause && 'code' in cause ? String((cause as { code: unknown }).code) : ''
   const message = cause instanceof Error ? cause.message : ''

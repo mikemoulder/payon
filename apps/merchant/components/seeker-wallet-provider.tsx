@@ -1,16 +1,21 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import {
-  DappIdentity,
-  SeekerConnect,
-  SeekerSignInPayload,
-  SeekerSignInResult,
-  StoredAuthorization,
-} from '@solana-mobile/seeker-connect-react-native'
+  type AppIdentity,
+  type AuthorizationResult,
+  type MobileWallet,
+  SolanaMobileWalletAdapterError,
+  SolanaMobileWalletAdapterErrorCode,
+  SolanaMobileWalletAdapterProtocolError,
+  SolanaMobileWalletAdapterProtocolErrorCode,
+  transact,
+} from '@solana-mobile/mobile-wallet-adapter-protocol'
 import {
   Address,
   type Base64EncodedWireTransaction,
   appendTransactionMessageInstructions,
   compileTransaction,
   createTransactionMessage,
+  getAddressDecoder,
   getTransactionEncoder,
   Instruction,
   pipe,
@@ -34,10 +39,17 @@ export interface SeekerWalletContextValue {
   client: Client
   connect: () => Promise<SeekerWalletAccount>
   disconnect: () => Promise<void>
-  identity: DappIdentity
+  identity: AppIdentity
   sendTransactions: (instructions: Instruction[]) => Promise<string>
-  signIn: (payload?: SeekerSignInPayload) => Promise<SeekerSignInResult>
   signMessages: (message: Uint8Array) => Promise<Uint8Array>
+}
+
+/** What the app keeps on the phone: the wallet's permission token and the account it approved. */
+interface Stored {
+  authToken: string
+  account: SeekerWalletAccount
+  /** The approved account as the wallet names it (base64), for signMessages. */
+  base64Address: string
 }
 
 const SeekerWalletContext = createContext<SeekerWalletContextValue>({} as SeekerWalletContextValue)
@@ -46,54 +58,72 @@ export function useSeekerWallet() {
   return useContext(SeekerWalletContext)
 }
 
+/**
+ * The wallet on this phone, over Solana Mobile Wallet Adapter: any MWA wallet (Seeker Wallet, Phantom,
+ * Solflare, Backpack) approves the app once, then signs in short sessions that reuse its token.
+ */
 export function SeekerWalletProvider({
   children,
   cluster,
   identity,
-}: PropsWithChildren<{ cluster: SolanaCluster; identity: DappIdentity }>) {
+}: PropsWithChildren<{ cluster: SolanaCluster; identity: AppIdentity }>) {
   const chain = cluster.id
   const queryClient = useQueryClient()
-  const queryKey = useMemo(() => ['seeker-authorization', chain], [chain])
-  const { data: authorization } = useQuery({
+  const storageKey = `payon-business.wallet.${chain}`
+  const queryKey = useMemo(() => ['mwa-authorization', chain], [chain])
+  const { data: stored } = useQuery({
     queryKey,
     queryFn: async () => {
-      await SeekerConnect.configure({ chain, identity })
-      const restored = await SeekerConnect.restore()
-      return restored?.chain === chain ? restored : null
+      const raw = await AsyncStorage.getItem(storageKey).catch(() => null)
+      try { return raw ? (JSON.parse(raw) as Stored) : null } catch { return null }
     },
+    staleTime: Infinity,
   })
   const client = useMemo(() => createDefaultClient(cluster), [cluster])
 
   const value = useMemo<SeekerWalletContextValue>(() => {
-    const account = toAccount(authorization)
-
-    async function seeker() {
-      await SeekerConnect.configure({ chain, identity })
-      return SeekerConnect
-    }
-
-    async function setAuthorization(next: StoredAuthorization | null) {
+    async function save(next: Stored | null) {
       await queryClient.cancelQueries({ queryKey })
       queryClient.setQueryData(queryKey, next)
+      await (next ? AsyncStorage.setItem(storageKey, JSON.stringify(next)) : AsyncStorage.removeItem(storageKey)).catch(() => undefined)
+    }
+
+    /** One wallet session: authorizes silently with the saved token (or asks once), then runs `work`. */
+    async function session<T>(work: (wallet: MobileWallet, current: Stored) => Promise<T>): Promise<T> {
+      try {
+        return await transact(async (wallet) => {
+          let result: AuthorizationResult
+          try {
+            result = await wallet.authorize({ chain, identity, auth_token: stored?.authToken })
+          } catch (cause) {
+            // A revoked or expired token: forget it so the next tap asks the wallet afresh.
+            if (stored && cause instanceof SolanaMobileWalletAdapterProtocolError &&
+              cause.code === SolanaMobileWalletAdapterProtocolErrorCode.ERROR_AUTHORIZATION_FAILED) await save(null)
+            throw cause
+          }
+          const current = remember(result)
+          if (current.authToken !== stored?.authToken || current.account.address !== stored?.account.address) await save(current)
+          return work(wallet, current)
+        })
+      } catch (cause) {
+        throw walletError(cause)
+      }
     }
 
     function connected() {
-      if (!account) throw new Error('Connect a wallet first')
-      return account
+      if (!stored) throw new Error('Connect a wallet first')
+      return stored.account
     }
 
     return {
-      account,
+      account: stored?.account,
       chain,
       client,
       async connect() {
-        const next = await (await seeker()).connect()
-        await setAuthorization(next)
-        return toAccount(next)!
+        return session(async (_wallet, current) => current.account)
       },
       async disconnect() {
-        await (await seeker()).disconnect()
-        await setAuthorization(null)
+        await save(null)
       },
       identity,
       async sendTransactions(instructions) {
@@ -106,32 +136,54 @@ export function SeekerWalletProvider({
           (message) => appendTransactionMessageInstructions(instructions, message),
           compileTransaction,
         )
-        const payload = new Uint8Array(getTransactionEncoder().encode(transaction))
+        const payload = Base64.fromUint8Array(new Uint8Array(getTransactionEncoder().encode(transaction)))
         // The wallet only signs; PayOn submits to this app's own cluster (devnet), so the transfer goes
         // through whichever network the wallet app itself is set to.
-        const [signed] = await (await seeker()).signTransactions([payload])
+        const signed = await session(async (wallet) => (await wallet.signTransactions({ payloads: [payload] })).signed_payloads[0])
         // Resending the same signed transaction is safe: Solana deduplicates it by signature.
-        return await online(() => client.rpc.sendTransaction(Base64.fromUint8Array(signed) as Base64EncodedWireTransaction,
+        return await online(() => client.rpc.sendTransaction(signed as Base64EncodedWireTransaction,
           { encoding: 'base64', preflightCommitment: 'confirmed' }).send())
       },
-      async signIn(payload) {
-        const client = await seeker()
-        const result = await client.signIn(payload)
-        await setAuthorization(await client.restore())
-        return result
-      },
       async signMessages(message) {
-        const { address } = connected()
-        const [signed] = await (await seeker()).signMessages([address], [message])
-        return signed
+        connected()
+        return session(async (wallet, current) => {
+          const { signed_payloads } = await wallet.signMessages({ addresses: [current.base64Address], payloads: [Base64.fromUint8Array(message)] })
+          return Base64.toUint8Array(signed_payloads[0])
+        })
       },
     }
-  }, [authorization, chain, client, identity, queryClient, queryKey])
+  }, [chain, client, identity, queryClient, queryKey, storageKey, stored])
 
   return <SeekerWalletContext.Provider value={value}>{children}</SeekerWalletContext.Provider>
 }
 
-function toAccount(authorization: StoredAuthorization | null | undefined): SeekerWalletAccount | undefined {
-  const account = authorization?.accounts[0]
-  return account ? { address: account.address as Address, label: account.label ?? account.address } : undefined
+function remember(result: AuthorizationResult): Stored {
+  const first = result.accounts[0]
+  if (!first) throw Object.assign(new Error('The wallet approved no account'), { code: 'wallet-error' })
+  const address = getAddressDecoder().decode(Base64.toUint8Array(first.address)) as Address
+  return { authToken: result.auth_token, base64Address: first.address, account: { address, label: first.label ?? address } }
+}
+
+/** Gives every wallet failure one of the codes walletErrorMessage explains. */
+function walletError(cause: unknown): Error {
+  const code = (() => {
+    if (cause instanceof SolanaMobileWalletAdapterProtocolError) {
+      if (cause.code === SolanaMobileWalletAdapterProtocolErrorCode.ERROR_AUTHORIZATION_FAILED) return 'authorization-declined'
+      if (cause.code === SolanaMobileWalletAdapterProtocolErrorCode.ERROR_NOT_SIGNED) return 'request-declined'
+      return 'wallet-error'
+    }
+    if (cause instanceof SolanaMobileWalletAdapterError) {
+      switch (cause.code) {
+        case SolanaMobileWalletAdapterErrorCode.ERROR_WALLET_NOT_FOUND: return 'no-wallet-found'
+        case SolanaMobileWalletAdapterErrorCode.ERROR_SESSION_CLOSED:
+        case SolanaMobileWalletAdapterErrorCode.ERROR_ASSOCIATION_CANCELLED: return 'session-closed'
+        case SolanaMobileWalletAdapterErrorCode.ERROR_SESSION_TIMEOUT: return 'association-failed'
+      }
+      return 'wallet-error'
+    }
+    if (typeof cause === 'object' && cause && 'code' in cause) return String((cause as { code: unknown }).code)
+    if (cause instanceof Error && /no.*(wallet|activity)|ActivityNotFound/i.test(cause.message)) return 'no-wallet-found'
+    return 'wallet-error'
+  })()
+  return Object.assign(cause instanceof Error ? cause : new Error(String(cause)), { code })
 }
