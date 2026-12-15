@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.payon.app",
+      "sha256_cert_fingerprints": ["3D:8D:F6:7D:1C:5B:E7:F9:BE:49:1D:8F:2D:BB:3F:DD:1F:03:F1:4C:D5:07:A1:E4:22:D3:9A:29:BB:13:10:C4"]
+    }
+  }
+]
