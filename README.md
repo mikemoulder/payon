@@ -14,7 +14,7 @@ PayOn is a payment network on Solana with two sides. **PayOn**, an Android app f
 
 **Proof it works on mainnet.** On 15 December 2026, from a phone with build 1.0.0, a real Tollmark bill of ₦450 was paid with 182,202 BONK in one wallet approval. Tollmark received exactly 0.328037 USDC: [transaction `24zY…bG3i`](https://explorer.solana.com/tx/24zYJQ3VhhMjZc7iLBdvjXnXoT8P1xwGvQTmicVNRDp7b61nRTNMDX25pdYuP1FBSFEttjd463uVyLNyLyxbbG3i). The sale appears in Tollmark's PayOn Business dashboard.
 
-A second mainnet payment, recorded for the demo video from PayOn's browser build with a demo wallet key standing in for the phone's wallet, paid the same ₦450 bill with 180,359.69 BONK; Tollmark received exactly 0.328395 USDC: [transaction `33Ho…cDv`](https://explorer.solana.com/tx/33Ho1jp4oTF5XUwnHbSAsRQ4ZABzENfmVh1XG9DipLpdjW9J1rqD86BEus29zfM36m2kdb5YSb1QDk7iamrGMcDv).
+The payment in the demo video is also on mainnet. It was recorded from PayOn's browser build, with a demo wallet key standing in for the phone's wallet, and paid the same ₦450 bill with 181,824.44 BONK; Tollmark received exactly 0.328842 USDC: [transaction `2c5A…LH6a`](https://explorer.solana.com/tx/2c5AR1a692DEvaK68zF5T57bTXVBM6jmjbizFwfcj45oxXnMYsVvi3tJFDe7JHgfTvH15pErcJNGUcNrRHNgLH6a).
 
 <p>
   <img src="docs/screenshots/welcome.png" width="200" alt="PayOn's welcome screen: a $5 bill priced live in BONK, SOL, JUP, WIF and USDC" />
