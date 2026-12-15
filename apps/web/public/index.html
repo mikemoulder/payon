@@ -81,6 +81,16 @@ html[data-theme="light"] .close--word .close__word { background-image: linear-gr
 .card { box-shadow: none; }
 
 /* page CSS: only what sits inside a visual, and one --p-h per card group */
+/* the footer grows with its content instead of holding exactly one screen, so on a short
+   desktop window the big name never runs over the link columns; the name keeps room for its "y"
+   (moved here from assets/system.css, which stays the kit's own copy) */
+footer.closing { height: auto; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; }
+footer.closing > .wrap { flex: 1 0 auto; height: auto; grid-template-rows: minmax(min-content, 1fr) auto; }
+.close__word { line-height: 1; padding-bottom: .04em; }
+/* round photo avatars in the ledger window (moved here from assets/ui/base.css) */
+.ui-avatar--photo { overflow: hidden; background: var(--u-bg); }
+.ui-avatar--photo img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
+
 
 
 /* the ledger window (sections-library.md, app-frame) */

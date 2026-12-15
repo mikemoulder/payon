@@ -14,7 +14,7 @@ const config: NextConfig = {
     return [
       { source: "/merchants", destination: "/business", permanent: false },
       // The latest PayOn Android build. Points at the GitHub release once it is published.
-      { source: "/download", destination: "https://expo.dev/artifacts/eas/7vkK8jveOAtIaRcabcsGmAeqh3LlKSmaACvG7ZfOAfY.apk", permanent: false },
+      { source: "/download", destination: "https://expo.dev/artifacts/eas/28T46qC1bFa53fFJVWzs2j6LUeYP59vFIZkL4p9rmqY.apk", permanent: false },
     ];
   },
   async headers() {
