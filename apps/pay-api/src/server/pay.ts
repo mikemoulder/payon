@@ -9,7 +9,7 @@ import { PayError } from "./errors";
 import { exactOutQuote, swapInstructions, type Quote } from "./jupiter";
 import { openSale, readSale, recordPayment, type Merchant, type SaleRequest } from "./sales";
 import { submissions, type Submission } from "./store";
-import { SOL, SOL_RESERVE, USDC } from "./tokens";
+import { LOGO, SOL, SOL_RESERVE, USDC } from "./tokens";
 
 const billLifetime = 15 * 60_000;
 const quotedTokens = 5;
@@ -76,8 +76,8 @@ export async function walletView(address: string, network: Network, extra: strin
     const usdc = chain.tokens.get(USDC.devnet) ?? 0n;
     const value = Number(usdc) / 1e6;
     // Practice SOL pays network fees only, so it is listed without a value.
-    const tokens = [{ mint: USDC.devnet, symbol: "USDC", name: "Test USDC", image: null, decimals: 6, raw: usdc.toString(), valueUsd: value, spendableUsd: value, liquidityUsd: null, change24h: null, imported: false },
-      { mint: SOL, symbol: "SOL", name: "Test SOL", image: null, decimals: 9, raw: chain.lamports.toString(), valueUsd: 0, spendableUsd: 0, liquidityUsd: null, change24h: null, imported: false },
+    const tokens = [{ mint: USDC.devnet, symbol: "USDC", name: "Test USDC", image: LOGO.USDC, decimals: 6, raw: usdc.toString(), valueUsd: value, spendableUsd: value, liquidityUsd: null, change24h: null, imported: false },
+      { mint: SOL, symbol: "SOL", name: "Test SOL", image: LOGO.SOL, decimals: 9, raw: chain.lamports.toString(), valueUsd: 0, spendableUsd: 0, liquidityUsd: null, change24h: null, imported: false },
       ...extra.filter((mint) => mint !== USDC.devnet && mint !== SOL).map((mint) => ({ mint, symbol: mint.slice(0, 4).toUpperCase(), name: "Imported token", image: null, decimals: chain.decimals.get(mint) ?? 0,
         raw: (chain.tokens.get(mint) ?? 0n).toString(), valueUsd: 0, spendableUsd: 0, liquidityUsd: null, change24h: null, imported: true }))];
     return { network, perUsd, totalUsd: value, spendableUsd: value, sol: chain.lamports.toString(), tokens };
@@ -131,9 +131,9 @@ async function assess(holding: Pick<Holding, "mint" | "symbol" | "name" | "decim
   const billUsd = Number(bill.usdc) / 1e6;
   const available = spendable(holding.mint, chain);
   if (isUsdc(holding.mint, bill)) {
-    const refusal = (reason: string): { refusal: Refusal } => ({ refusal: { mint: holding.mint, symbol: "USDC", name: "USD Coin", image: null, valueUsd: Number(available) / 1e6, code: "balance", reason } });
+    const refusal = (reason: string): { refusal: Refusal } => ({ refusal: { mint: holding.mint, symbol: "USDC", name: "USD Coin", image: LOGO.USDC, valueUsd: Number(available) / 1e6, code: "balance", reason } });
     if (available < bill.usdc) return refusal(`You have $${(Number(available) / 1e6).toFixed(2)} of it, less than this bill.`);
-    return { option: { mint: holding.mint, symbol: "USDC", name: "USD Coin", image: null, decimals: 6, expected: bill.usdc.toString(), maximum: bill.usdc.toString(), cost: 0, liquidityUsd: null, tradesLastHour: null, score: null, via: [] }, quote: null };
+    return { option: { mint: holding.mint, symbol: "USDC", name: "USD Coin", image: LOGO.USDC, decimals: 6, expected: bill.usdc.toString(), maximum: bill.usdc.toString(), cost: 0, liquidityUsd: null, tradesLastHour: null, score: null, via: [] }, quote: null };
   }
   const [market, pools, risk] = await Promise.all([markets([holding.mint]).then((m) => m.get(holding.mint)), depth(holding.mint), safety(holding.mint).catch(() => null)]);
   const decimals = holding.decimals;
