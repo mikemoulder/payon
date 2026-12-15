@@ -117,8 +117,8 @@ export default function SignIn() {
           </Defs>
           <Rect x="0" y="0" width="1" height="1" fill="url(#fade)" />
         </Svg>
-        <Text variant="title" tone="heroInk" style={{ position: 'absolute', top: insets.top + 16, left: space.xl }}>PayOn</Text>
-        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(photoSource)} style={{ position: 'absolute', top: insets.top + 22, right: space.xl }}>
+        <Text variant="title" tone="heroInk" style={{ position: 'absolute', top: insets.top + 16, left: space.xl }}>PayOn Business</Text>
+        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(photoSource)} style={{ position: 'absolute', top: insets.top + 54, left: space.xl }}>
           <Text variant="caption" tone="heroMuted" style={{ fontSize: 10.5 }}>Photo: Smiley.toerist, CC BY-SA 4.0</Text>
         </Pressable>
       </View>}

@@ -12,15 +12,16 @@ import { fonts, radius, space, tabBarHeight, useTheme, type Palette } from './th
 export type Icon = ComponentType<LucideProps>
 
 const variants = {
-  display: { fontFamily: fonts.bold, fontSize: 46, letterSpacing: -1.8, lineHeight: 52 },
+  display: { fontFamily: fonts.semibold, fontSize: 48, letterSpacing: -2, lineHeight: 54 },
   largeTitle: { fontFamily: fonts.bold, fontSize: 32, letterSpacing: -1, lineHeight: 38 },
   title: { fontFamily: fonts.semibold, fontSize: 22, letterSpacing: -0.5, lineHeight: 28 },
-  headline: { fontFamily: fonts.semibold, fontSize: 16, letterSpacing: -0.2, lineHeight: 21 },
-  body: { fontFamily: fonts.regular, fontSize: 15, letterSpacing: -0.1, lineHeight: 21 },
-  bodyStrong: { fontFamily: fonts.medium, fontSize: 15, letterSpacing: -0.1, lineHeight: 21 },
-  callout: { fontFamily: fonts.regular, fontSize: 14, letterSpacing: -0.05, lineHeight: 19 },
-  caption: { fontFamily: fonts.medium, fontSize: 12.5, letterSpacing: 0, lineHeight: 16 },
-  overline: { fontFamily: fonts.semibold, fontSize: 11.5, letterSpacing: 0.8, lineHeight: 14, textTransform: 'uppercase' },
+  headline: { fontFamily: fonts.semibold, fontSize: 17, letterSpacing: -0.4, lineHeight: 22 },
+  body: { fontFamily: fonts.regular, fontSize: 16, letterSpacing: -0.3, lineHeight: 22 },
+  bodyStrong: { fontFamily: fonts.medium, fontSize: 16, letterSpacing: -0.3, lineHeight: 21 },
+  callout: { fontFamily: fonts.regular, fontSize: 14.5, letterSpacing: -0.15, lineHeight: 19 },
+  caption: { fontFamily: fonts.regular, fontSize: 12.5, letterSpacing: -0.05, lineHeight: 16 },
+  /** A quiet section label in sentence case, as in iOS grouped lists. */
+  overline: { fontFamily: fonts.regular, fontSize: 13.5, letterSpacing: -0.1, lineHeight: 18 },
 } satisfies Record<string, TextStyle>
 
 type Tone = 'ink' | 'secondary' | 'tertiary' | 'positive' | 'pending' | 'negative' | 'inverse' | 'heroInk' | 'heroMuted'
@@ -63,14 +64,14 @@ export function Button({ title, kind = 'primary', size = 'lg', icon: IconCompone
     disabled={disabled || busy}
     onPress={(event) => { void Haptics.selectionAsync().catch(() => undefined); onPress?.(event) }}
     style={({ pressed }) => [{
-      height, borderRadius: radius.pill, backgroundColor: background, paddingHorizontal: size === 'sm' ? 14 : 22,
+      height, borderRadius: size === 'lg' ? 16 : size === 'md' ? 12 : 10, backgroundColor: background, paddingHorizontal: size === 'sm' ? 14 : 22,
       flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-      opacity: disabled ? 0.4 : pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }],
+      opacity: disabled ? 0.3 : pressed ? 0.82 : 1, transform: [{ scale: pressed ? 0.985 : 1 }],
     }, style]}
     {...props}>
     {busy ? <ActivityIndicator color={color} /> : <>
       {IconComponent && <IconComponent size={size === 'sm' ? 16 : 19} color={color} strokeWidth={2.2} />}
-      <RNText style={{ fontFamily: fonts.semibold, fontSize: size === 'sm' ? 14 : 16, letterSpacing: -0.2, color }}>{title}</RNText>
+      <RNText style={{ fontFamily: fonts.semibold, fontSize: size === 'sm' ? 14 : 17, letterSpacing: -0.35, color }}>{title}</RNText>
     </>}
   </Pressable>
 }
@@ -89,7 +90,7 @@ export function QuickAction({ label, icon: IconComponent, onPress, onHero }: { l
 
 export function Card({ children, style, padded = true }: PropsWithChildren<{ style?: StyleProp<ViewStyle>; padded?: boolean }>) {
   const theme = useTheme()
-  return <View style={[{ backgroundColor: theme.surface, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.hairline, overflow: 'hidden' }, padded && { padding: space.lg }, style]}>{children}</View>
+  return <View style={[{ backgroundColor: theme.surface, borderRadius: radius.lg, boxShadow: theme.card, overflow: 'hidden' }, padded && { padding: space.lg }, style]}>{children}</View>
 }
 
 export function SectionHeader({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
@@ -126,7 +127,7 @@ export function Chip({ label, selected, onPress, count }: { label: string; selec
   const theme = useTheme()
   return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={() => { void Haptics.selectionAsync().catch(() => undefined); onPress() }}
     style={({ pressed }) => ({ height: 36, paddingHorizontal: 15, borderRadius: radius.pill, flexDirection: 'row', gap: 6, alignItems: 'center',
-      backgroundColor: selected ? theme.ink : theme.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: selected ? theme.ink : theme.hairline, opacity: pressed ? 0.8 : 1 })}>
+      backgroundColor: selected ? theme.ink : theme.surface, boxShadow: selected ? 'none' : theme.card, opacity: pressed ? 0.8 : 1 })}>
     <RNText style={{ fontFamily: fonts.semibold, fontSize: 14, color: selected ? theme.inverse : theme.ink }}>{label}</RNText>
     {Boolean(count) && <RNText style={{ fontFamily: fonts.semibold, fontSize: 12, color: selected ? theme.inverse : theme.negative }}>{count}</RNText>}
   </Pressable>
@@ -139,7 +140,7 @@ export function Row({ icon, label, value, onPress, destructive, trailing, last }
     style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, minHeight: 56, backgroundColor: pressed ? theme.sunken : 'transparent' })}>
     {icon && <IconBubble icon={icon} size={32} tone={destructive ? 'negative' : 'neutral'} />}
     <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, alignSelf: 'stretch', borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderBottomColor: theme.hairline }}>
-      <Text variant="bodyStrong" tone={destructive ? 'negative' : 'ink'} style={{ flex: 1 }}>{label}</Text>
+      <Text variant="body" tone={destructive ? 'negative' : 'ink'} style={{ flex: 1 }}>{label}</Text>
       {value !== undefined && <Text variant="callout" tone="secondary" numberOfLines={1} style={{ maxWidth: '55%' }}>{value}</Text>}
       {trailing}
       {onPress && !destructive && <ChevronRight size={18} color={theme.tertiary} />}
@@ -149,9 +150,9 @@ export function Row({ icon, label, value, onPress, destructive, trailing, last }
 
 export function Group({ children, title, footer }: PropsWithChildren<{ title?: string; footer?: string }>) {
   return <View style={{ gap: space.sm }}>
-    {title && <Text variant="overline" tone="secondary" style={{ paddingHorizontal: space.xs }}>{title}</Text>}
+    {title && <Text variant="overline" tone="secondary" style={{ paddingHorizontal: space.lg }}>{title}</Text>}
     <Card padded={false}>{children}</Card>
-    {footer && <Text variant="caption" tone="tertiary" style={{ paddingHorizontal: space.xs }}>{footer}</Text>}
+    {footer && <Text variant="caption" tone="secondary" style={{ paddingHorizontal: space.lg }}>{footer}</Text>}
   </View>
 }
 

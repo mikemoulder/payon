@@ -61,7 +61,6 @@ export function Setup({ failed }: { failed?: string }) {
 
   return <Screen tabs={false}>
     <View style={{ gap: space.sm, paddingTop: space.xl }}>
-      <Text variant="overline" tone="secondary">Step 1 of 1</Text>
       <Text variant="largeTitle">Name your store</Text>
       <Text variant="body" tone="secondary">Customers see this name on your checkout and on the printed sign.</Text>
     </View>
