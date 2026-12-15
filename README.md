@@ -1,6 +1,6 @@
 # PayOn: pay any bill with any Solana token
 
-PayOn is an Android app for Solana Seeker and any Android phone. Scan a seller's PayOn code, pick a token from your wallet and approve once: PayOn swaps it through Jupiter and the seller receives **exact USDC in the same transaction**. CoinGecko data decides which of your tokens can safely pay, prices every bill in the seller's currency, and shows you the real cost before you approve.
+PayOn is a payment network on Solana with two sides. **PayOn**, an Android app for Solana Seeker and any Android phone, lets a person pay any bill with any token in their wallet. **PayOn Business** lets a shop take those payments: it prices in its own currency and always receives **exact USDC**, in the same transaction, in its own wallet. In between, PayOn uses CoinGecko data to decide which of the customer's tokens can safely pay, swaps through Jupiter, and proves every payment on chain.
 
 **Long Tail hackathon, Seeker Mobile Apps track.** PayOn (the customer app, `apps/pay`, and its server, `apps/pay-api`) was built from 1 December 2026, on top of PayOn Business, our November merchant product. [What existed before](#what-existed-before-1-december) is listed below.
 
@@ -21,6 +21,45 @@ PayOn is an Android app for Solana Seeker and any Android phone. Scan a seller's
   <img src="docs/screenshots/receipt-mainnet.jpg" width="200" alt="The receipt of the real ₦450 BONK payment to Tollmark" />
 </p>
 
+## The problem
+
+A shopper in Lagos holds BONK, JUP and SOL. The shop wants dollars it can bank, priced in naira so its customers understand the price. Today one of them loses: either the shopper swaps first in another app (two approvals, slippage, the wrong amount), or the shop takes a volatile token it never wanted. And a token with a price on a chart is not always a token anyone will buy: thin pools, honeypots and stale prices make "pay with anything" dangerous without data.
+
+## Two apps, two services
+
+### PayOn, for the person paying (`apps/pay`, this track)
+
+An Android app built from the Solana Mobile template. Connect any wallet on the phone through Mobile Wallet Adapter (Seeker Wallet, Phantom, Solflare, Backpack), then:
+
+- **Scan to pay** a seller's QR code, or tap a pay-in-app link on the same phone.
+- See the bill in the seller's currency, and **every token in your wallet that can pay it**, best first, with its real cost against CoinGecko's market price. Tokens that cannot pay are listed with the reason (too thin, flagged, price swinging, not enough).
+- **Approve once.** The wallet signs and sends one transaction that swaps your token into the bill's exact USDC and pays the seller. No pre-swap, no PayOn custody, no PayOn fee.
+- Your **balance** in your own currency with CoinGecko's 24-hour change on each token, **receipts and history**, **deposit**, **withdraw**, **swap**, imported tokens, and **practice money** on devnet.
+
+### PayOn Business, for the seller (`apps/web`, `apps/merchant`, `packages/checkout-sdk`)
+
+Our November product, extended this month to accept any-token payments.
+
+- **Dashboard** (https://getpayon.vercel.app/business): every sale from every channel in one ledger, with what the customer paid with and what the shop received, live.
+- **Android merchant app** (`apps/merchant`): a counter till with a keypad and a live QR, haptics only when a payment is verified on chain.
+- **Checkout SDK** for online shops: create a sale on the shop's server in its own currency, show the QR or the pay-in-app link, fulfil when the sale reads `paid`. See [For developers](#for-developers-the-checkout-sdk).
+- **Settlement in USDC on Solana**, straight to the shop's wallet, the exact amount of the bill at CoinGecko's rate when the bill was issued.
+- **Cash out to a bank with Pollar**: sign-in, the merchant wallet and the bank off-ramp run on [Pollar](https://pollar.xyz). Withdraw lists Pollar's sell routes for the shop's country and hands over to Pollar's ramp for the rate, identity check and bank details. Our Pollar app has test keys, so the bank payout runs in Pollar's test environment. Details in [docs/payon-business.md](docs/payon-business.md#pollar).
+
+### Tollmark, a shop that uses both (`apps/store`)
+
+https://tollmark-store.vercel.app is a 50-piece clothing store built on the SDK. It shows prices in the visitor's currency (naira in Nigeria, euros in Europe, and so on, from CoinGecko's USDC rates through PayOn), and checks out by creating a PayOn Business sale. The customer pays that local-currency bill with any token from the PayOn app; Tollmark receives exact USDC in its wallet and sees the sale in its PayOn Business dashboard.
+
+## The demo flow, end to end
+
+1. **The shop prices in local money.** A visitor from Lagos opens Tollmark: the Sasquatch Peak hat costs ₦450. Tollmark's server got that number from `PayOn.getRates()`, which is CoinGecko's USDC price in naira.
+2. **Checkout creates a sale.** Tollmark calls `createSale({ currency: "NGN", amountMinor: 45000, idempotencyKey: order })`. PayOn's server fixes the rate for 15 minutes, works out the exact USDC (0.328037), and returns a signed bill with its own reference key, a QR code and an Android pay-in-app link. The order page shows the QR.
+3. **The phone scans the QR.** In PayOn, **Scan to pay** reads the code and opens the bill: ₦450 to Tollmark, 0.328037 USDC, expires in 14:59.
+4. **PayOn checks every token in the wallet.** For each holding, the server asks CoinGecko for its price, its pools' real depth, its trust score and honeypot flag, and its last hour of price candles. Survivors get a Jupiter ExactOut quote for exactly 0.328037 USDC; PayOn compares the most the quote can take against CoinGecko's price and ranks them by real cost, marking the cheapest **Best for this bill**.
+5. **One approval.** The review screen shows the live quote (refreshed every few seconds), the most it can take, what Tollmark gets and the network fee. **Approve and pay ₦450** opens the wallet over Mobile Wallet Adapter; the wallet signs and sends one transaction: BONK in, exact USDC to Tollmark's USDC account, the bill's reference key attached.
+6. **Paid means found on chain.** PayOn's server finds the transaction through the bill's reference key and accepts it only if Tollmark's USDC account grew by exactly 0.328037. The app shows the receipt, Tollmark's order page turns **PAID**, and the sale appears in Tollmark's PayOn Business dashboard showing "paid with 182,202 Bonk".
+7. **The shop cashes out.** In the dashboard, Withdraw sends USDC to an address or to a bank through Pollar's off-ramp.
+
 ## Try it (judges)
 
 1. Install the APK and open PayOn. Tap **Connect wallet** (on a Seeker: **Connect Seeker Wallet**) and approve PayOn in your wallet.
@@ -39,10 +78,12 @@ CoinGecko is how PayOn decides. All calls are made by PayOn's server (`apps/pay-
 | Live price, name and logo of each token | `GET /onchain/networks/solana/tokens/multi/{addresses}` | Every token row, the rolling prices on the welcome screen |
 | How much real money sits in a token's pools | `GET /onchain/networks/solana/tokens/{address}/pools`, then `GET /onchain/networks/solana/pools/multi/{addresses}?include_composition=true` | Refuses a token whose pools are too thin; caps any one payment at 1% of a token's real pool money |
 | Whether a token is safe to sell | `GET /onchain/networks/solana/tokens/{address}/info` (GeckoTerminal trust score, honeypot flag) | Refuses honeypots and low-trust tokens, with the reason shown |
-| What one USDC is worth in the seller's currency | `GET /simple/price?ids=usd-coin&vs_currencies=ngn,usd,eur,…` | Turns a ₦450 bill into the exact USDC the seller gets; the receipt's rate |
+| Whether the price is steady right now | `GET /onchain/networks/solana/pools/{address}/ohlcv/minute?aggregate=5&limit=12` (the token's busiest pool) | Refuses a token whose price swung more than 10% in the last hour, since the quote could move before the payment lands |
+| How each holding moved today | `GET /simple/token_price/solana?contract_addresses=…&include_24hr_change=true` | The 24-hour change beside each token on the balance screen |
+| What one USDC is worth in the seller's currency | `GET /simple/price?ids=usd-coin&vs_currencies=ngn,usd,eur,…` | Turns a ₦450 bill into the exact USDC the seller gets; Tollmark's local prices; the receipt's rate |
 
 The decision itself is pure, tested code (`apps/pay-api/src/server/decide.ts`):
-- **Screen** each holding: refused if CoinGecko flags it as a honeypot, its trust score is low, its pools hold too little SOL, USDC or USDT, or the wallet holds less than the bill.
+- **Screen** each holding: refused if CoinGecko flags it as a honeypot, its pools hold too little SOL, USDC or USDT (at least $10,000 and 100 times the bill, so a payment is under 1% of them; a pool's own-token side is ignored because anyone can inflate it), nobody traded it in the last hour, its price swung more than 10% in the last hour of candles, or the wallet holds less than the bill.
 - **Price** each survivor with a Jupiter ExactOut quote for the bill's exact USDC, then compare the most the quote can take with CoinGecko's price. If the cost against the market is too high, it is refused. A cost that looks far *below* market means CoinGecko's price is wrong, not that the token is cheap, so it is refused too.
 - **Rank** what is left by real cost, and mark the best one **Best for this bill**.
 
@@ -64,6 +105,23 @@ Every screen with CoinGecko data says so: "Market data by CoinGecko API", "Rate 
 - **Paid means found on chain.** The server reads the reference key's transactions and accepts one only if it moved the bill's exact USDC to the seller (`apps/pay-api/src/server/chain.ts`). The store, the app's receipt and the seller's dashboard all read that answer.
 - **Practice money** runs the same flow on devnet with test USDC.
 - **Swap and send** inside the app use the same build-on-server, sign-and-send-in-wallet path, with Jupiter ExactIn and 0.5% slippage for swaps.
+
+## For developers: the checkout SDK
+
+A shop takes any-token payments with three calls on its own server. The client is `packages/checkout-sdk/src/any-token.ts` (`@devpack/checkout-sdk/any-token` in this monorepo); Tollmark uses it in `apps/store/src/server/payon.ts`. The November USDC checkout is published on npm as [`payon-checkout`](https://www.npmjs.com/package/payon-checkout).
+
+```ts
+import { PayOn } from "@devpack/checkout-sdk/any-token";
+
+const payon = new PayOn({ storeKey: process.env.PAYON_STORE_KEY! });   // the shop's PayOn Business key, server only
+
+const { perUsdc } = await payon.getRates();                              // CoinGecko: 1 USDC in NGN, EUR, GBP, ...
+const sale = await payon.createSale({ currency: "NGN", amountMinor: 45000, idempotencyKey: order.id });
+// sale.checkoutUrl -> render as a QR;  sale.androidUrl -> "Pay in the PayOn app" on Android
+const later = await payon.getSale(sale.id);                              // fulfil when later.status === "paid"
+```
+
+The same sale is visible in the shop's dashboard, and the payment goes straight to the shop's wallet: PayOn never holds it.
 
 ## Architecture
 
