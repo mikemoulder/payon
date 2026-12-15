@@ -13,3 +13,15 @@ export const clusters: Record<Network, SolanaCluster> = {
   mainnet: createSolanaMainnet({ url: 'https://api.mainnet-beta.solana.com' }),
   devnet: createSolanaDevnet({ url: 'https://api.devnet.solana.com' }),
 }
+
+/** The identity PayOn's server names for wallets right now, falling back to the one built in. */
+export async function walletIdentity(): Promise<AppIdentity> {
+  try {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 3000)
+    const response = await fetch(`${apiOrigin}/api/identity`, { signal: controller.signal }).finally(() => clearTimeout(timer))
+    const remote = (await response.json()) as AppIdentity
+    if (response.ok && remote.name) return { name: remote.name, ...(remote.uri ? { uri: remote.uri, icon: remote.icon } : {}) }
+  } catch { /* offline or slow: use the built-in identity */ }
+  return identity
+}

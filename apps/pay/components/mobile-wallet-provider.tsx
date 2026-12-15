@@ -14,6 +14,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { SolanaCluster } from '@wallet-ui/react-native-kit'
 import { Base64 } from 'js-base64'
 import { createContext, PropsWithChildren, useContext, useMemo } from 'react'
+import { walletIdentity } from '@/constants/app-config'
 
 export interface WalletAccount {
   address: Address
@@ -80,15 +81,19 @@ export function MobileWalletProvider({ children, cluster, identity }: PropsWithC
 
     /** One wallet session: authorizes silently with the saved token (or asks once), then runs `work`. */
     async function session<T>(work: (wallet: MobileWallet, current: Stored) => Promise<T>): Promise<T> {
+      // Asked before the wallet opens, so the lookup does not hold the wallet session open.
+      const named = await walletIdentity().catch(() => identity)
       try {
         return await transact(async (wallet) => {
           let result: AuthorizationResult
           try {
-            result = await wallet.authorize({ chain, identity, auth_token: stored?.authToken })
+            result = await wallet.authorize({ chain, identity: named, auth_token: stored?.authToken })
           } catch (cause) {
-            // A revoked or expired token: forget it so the next tap asks the wallet afresh.
-            if (stored && isProtocol(cause, SolanaMobileWalletAdapterProtocolErrorCode.ERROR_AUTHORIZATION_FAILED)) await save(null)
-            throw cause
+            if (!stored || !isProtocol(cause, SolanaMobileWalletAdapterProtocolErrorCode.ERROR_AUTHORIZATION_FAILED)) throw cause
+            // The saved token is revoked, expired or was issued under another identity: forget it and ask
+            // once more in this same session.
+            await save(null)
+            result = await wallet.authorize({ chain, identity: named })
           }
           const current = remember(result)
           if (current.authToken !== stored?.authToken || current.account.address !== stored?.account.address) await save(current)
