@@ -3,6 +3,7 @@ import * as Haptics from 'expo-haptics'
 import { type Href, useFocusEffect, useRouter } from 'expo-router'
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Copy, Plus, ScanLine, Settings2, Wallet } from 'lucide-react-native'
 import { useCallback, useState } from 'react'
+import { useCountUp } from '@/features/ui/use-count-up'
 import { Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ConnectButton } from '@/components/connect-button'
@@ -14,6 +15,7 @@ import { useWallet } from '@/features/pay/use-wallet'
 import { useSettings } from '@/features/settings/settings'
 import { BottomBar, Button, Card, Empty, type Icon, Notice, Pill, Screen, Text } from '@/features/ui/primitives'
 import { radius, space, useTheme } from '@/features/ui/theme'
+import { Odometer } from '@/features/ui/odometer'
 import { TokenRow } from '@/features/ui/token-row'
 import { payErrorMessage } from '@/features/wallet/wallet-errors'
 
@@ -49,46 +51,23 @@ function Welcome() {
 
   return <View style={{ flex: 1, backgroundColor: theme.background, paddingTop: insets.top + space.md, paddingHorizontal: space.xl, paddingBottom: insets.bottom + space.lg }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-      <Wordmark />
+      <Text variant="headline" style={{ fontSize: 21, letterSpacing: -0.6 }}>PayOn</Text>
       <SettingsButton />
     </View>
-    <View style={{ flex: 1, justifyContent: 'center', gap: space.xxl }}>
-      <View style={{ gap: space.md, alignItems: 'center' }}>
-        {practice && <Pill label="Practice money" tone="pending" align="center" />}
-        <Text variant="display" style={{ textAlign: 'center', fontSize: 44, lineHeight: 48 }}>Pay any bill with any token</Text>
-        <Text variant="body" tone="secondary" style={{ textAlign: 'center', fontSize: 17, lineHeight: 25, maxWidth: 320 }}>Scan a seller’s code and pay with whatever is in your wallet. The seller gets exact USDC.</Text>
-      </View>
-      <Sample />
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      {practice && <Pill label="Practice money" tone="pending" align="center" />}
+      <Text variant="bodyStrong" tone="secondary" style={{ marginTop: space.md }}>A bill for</Text>
+      <Text variant="display" numeric style={{ fontSize: 88, lineHeight: 96, letterSpacing: -4.5, marginBottom: space.md }}>$5.00</Text>
+      <Odometer usd={5} />
+      <Text variant="callout" tone="secondary" style={{ marginTop: space.lg }}>The seller gets exactly 5.00 USDC</Text>
     </View>
     <View style={{ gap: space.md }}>
+      <Text variant="display" style={{ textAlign: 'center', fontSize: 34, lineHeight: 38, letterSpacing: -1.3, marginBottom: space.sm }}>{'Pay any bill\nwith any token'}</Text>
       {error ? <Notice tone="negative" title="Not connected" body={error} /> : null}
       <ConnectButton busy={busy} onPress={() => void start()} />
       <Button kind="ghost" size="md" title={practice ? 'Switch to real money' : 'Try it with practice money'} onPress={() => { setError(''); setNetwork(practice ? 'mainnet' : 'devnet') }} />
       <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>{practice ? 'Practice uses Solana devnet. Set your wallet app to Devnet first.' : 'Your keys stay in your wallet. PayOn never holds your money.'}</Text>
     </View>
-  </View>
-}
-
-function Wordmark() {
-  const theme = useTheme()
-  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-    <View style={{ width: 30, height: 30, borderRadius: 9, backgroundColor: theme.ink, alignItems: 'center', justifyContent: 'center' }}><Text variant="headline" tone="inverse" style={{ fontSize: 18 }}>P</Text></View>
-    <Text variant="headline" style={{ fontSize: 20 }}>PayOn</Text>
-  </View>
-}
-
-/** What a bill looks like to the customer: three tokens, one price. */
-function Sample() {
-  const theme = useTheme()
-  const rows: [string, string, string][] = [['BONK', '2,824,850 BONK', 'Best'], ['SOL', '0.0868 SOL', ''], ['USDC', '5 USDC', '']]
-  return <View accessible accessibilityLabel="Example: a $5 bill can be paid with BONK, SOL or USDC." style={{ gap: space.sm }}>
-    <Text variant="callout" tone="secondary" style={{ textAlign: 'center', marginBottom: space.xs }}>A $5 bill, three ways to pay it</Text>
-    {rows.map(([symbol, amount, tag]) => <View key={symbol} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: 12, borderRadius: radius.md, backgroundColor: theme.surface, borderWidth: 1.5, borderColor: tag ? theme.ink : 'transparent' }}>
-      <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: theme.ink, alignItems: 'center', justifyContent: 'center' }}><Text variant="bodyStrong" tone="inverse">{symbol[0]}</Text></View>
-      <Text variant="bodyStrong" style={{ flex: 1 }}>{symbol}</Text>
-      {tag ? <Pill label={tag} tone="positive" /> : null}
-      <Text variant="bodyStrong" numeric>{amount}</Text>
-    </View>)}
   </View>
 }
 
@@ -109,6 +88,7 @@ function Balance({ address }: { address: string }) {
   const data = wallet.data
   const rate = data?.perUsd[currency] ?? 0
   const practice = network === 'devnet'
+  const counted = useCountUp(data ? data.totalUsd * rate : null)
   const copy = () => { void Clipboard.setStringAsync(address); void Haptics.selectionAsync().catch(() => undefined); setCopied(true); setTimeout(() => setCopied(false), 1600) }
 
   return <View style={{ flex: 1, backgroundColor: theme.background }}>
@@ -125,7 +105,7 @@ function Balance({ address }: { address: string }) {
 
       <View style={{ alignItems: 'center', gap: space.xs, paddingTop: space.lg }}>
         <Text variant="bodyStrong" tone="secondary">{practice ? 'Practice balance' : 'Total balance'}</Text>
-        {data ? <Text variant="display" numeric adjustsFontSizeToFit numberOfLines={1} style={{ textAlign: 'center' }}>{fiat(data.totalUsd * rate, currency, true)}</Text>
+        {data ? <Text variant="display" numeric adjustsFontSizeToFit numberOfLines={1} style={{ textAlign: 'center' }}>{fiat(counted, currency, true)}</Text>
           : <View style={{ height: 60, width: 200, borderRadius: radius.md, backgroundColor: theme.surface }} />}
         {data && data.totalUsd - data.spendableUsd > 0.01 && <Text variant="callout" tone="secondary" numeric>{fiat(data.spendableUsd * rate, currency, true)} ready to pay with</Text>}
         {practice && <View style={{ marginTop: space.xs }}><Pill label="Practice money" tone="pending" /></View>}

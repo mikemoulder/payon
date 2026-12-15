@@ -4,7 +4,7 @@ import { type Href, useLocalSearchParams, useRouter } from 'expo-router'
 import { ArrowDown, ChevronDown, CircleCheck, Clock, ShieldX } from 'lucide-react-native'
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
-import Animated, { FadeIn } from 'react-native-reanimated'
+import Animated, { FadeIn, FadeInDown, FadeInLeft, FadeInRight, LinearTransition } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ConnectButton } from '@/components/connect-button'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
@@ -57,6 +57,10 @@ function Checkout({ token, bill }: { token: string; bill: Bill }) {
   const [paid, setPaid] = useState<Paid | null>(null)
   const busy = useRef(false)
   const now = useNow()
+  // Forward steps come in from the right, going back from the left.
+  const [back, setBack] = useState(false)
+  const move = (next: Step) => { const order: Step[] = ['summary', 'choose', 'review']; setBack(order.indexOf(next) < order.indexOf(step)); setStep(next) }
+  const enter = (back ? FadeInLeft : FadeInRight).duration(260)
   const practice = bill.network === 'devnet'
   const address = account?.address
   const price = fiat(Number(bill.fiatMinor) / 100, bill.currency, true)
@@ -151,7 +155,7 @@ function Checkout({ token, bill }: { token: string; bill: Bill }) {
     </View>
   </View>
 
-  if (step === 'summary') return <View style={{ flex: 1, backgroundColor: theme.background }}>
+  if (step === 'summary') return <Animated.View key="summary" entering={enter} style={{ flex: 1, backgroundColor: theme.background }}>
     <Screen style={{ paddingBottom: insets.bottom + 120 }}>
       <TopBar title="Payment summary" />
       <View style={{ alignItems: 'center', gap: space.sm }}>
@@ -170,27 +174,27 @@ function Checkout({ token, bill }: { token: string; bill: Bill }) {
       <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>Rate by CoinGecko API. PayOn swaps whatever token you choose into exact USDC in the same transaction.</Text>
     </Screen>
     <BottomBar>
-      {account ? <Button title="Choose a token to pay with" disabled={left <= 0} onPress={() => setStep('choose')} />
-        : <ConnectButton onPress={() => { setError(''); connect().then(() => setStep('choose')).catch((cause) => setError(payErrorMessage(cause, practice))) }} />}
+      {account ? <Button title="Choose a token to pay with" disabled={left <= 0} onPress={() => move('choose')} />
+        : <ConnectButton onPress={() => { setError(''); connect().then(() => move('choose')).catch((cause) => setError(payErrorMessage(cause, practice))) }} />}
     </BottomBar>
-  </View>
+  </Animated.View>
 
-  if (step === 'choose') return <Screen>
-    <TopBar title="Pay with" onBack={() => setStep('summary')} />
+  if (step === 'choose') return <Animated.View key="choose" entering={enter} style={{ flex: 1 }}><Screen>
+    <TopBar title="Pay with" onBack={() => move('summary')} />
     {header}
     {choices.isLoading && <Card style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xxl }}><ActivityIndicator color={theme.ink} /><Text variant="bodyStrong">Checking your tokens</Text><Text variant="callout" tone="secondary" style={{ textAlign: 'center' }}>Live price, real liquidity and an exact swap quote for each one</Text></Card>}
     {choices.isError && !choices.data && <Notice tone="negative" title="Your tokens did not load" body={payErrorMessage(choices.error, practice).replace('before the payment was sent. Nothing was spent. ', 'while reading prices. ')} action={<Button size="md" kind="secondary" title="Try again" onPress={() => void choices.refetch()} style={{ marginTop: space.sm }} />} />}
-    {choices.data && <Choices data={choices.data} bill={bill} practice={practice} onPick={(mint) => { void Haptics.selectionAsync().catch(() => undefined); setChosen(mint); setError(''); setStep('review') }} />}
-  </Screen>
+    {choices.data && <Choices data={choices.data} bill={bill} practice={practice} onPick={(mint) => { void Haptics.selectionAsync().catch(() => undefined); setChosen(mint); setError(''); move('review') }} />}
+  </Screen></Animated.View>
 
   // Review: the live swap summary for the chosen token.
   const fee = choices.data ? (Number(choices.data.fee.lamports) / 1e9).toFixed(choices.data.fee.opensSellerAccount ? 4 : 5) : null
   const age = choices.dataUpdatedAt ? Math.max(0, Math.ceil((choices.dataUpdatedAt + liveEvery - now) / 1000)) : 0
   const swap = pick && pick.symbol !== 'USDC' && pick.liquidityUsd !== null
-  return <View style={{ flex: 1, backgroundColor: theme.background }}>
+  return <Animated.View key="review" entering={enter} style={{ flex: 1, backgroundColor: theme.background }}>
     <Screen style={{ paddingBottom: insets.bottom + 120 }}>
-      <TopBar title={swap ? 'Swap and pay' : 'Review payment'} onBack={() => setStep('choose')} />
-      {!pick && choices.data && <Notice tone="pending" title="That token can no longer pay this bill" body="Its price or market moved. Choose another." action={<Button size="md" kind="secondary" title="Choose another" onPress={() => setStep('choose')} style={{ marginTop: space.sm }} />} />}
+      <TopBar title={swap ? 'Swap and pay' : 'Review payment'} onBack={() => move('choose')} />
+      {!pick && choices.data && <Notice tone="pending" title="That token can no longer pay this bill" body="Its price or market moved. Choose another." action={<Button size="md" kind="secondary" title="Choose another" onPress={() => move('choose')} style={{ marginTop: space.sm }} />} />}
       {pick && <>
         <View style={{ gap: space.sm }}>
           <Side label="You pay" image={pick.image} symbol={pick.symbol} amount={tokenAmount(pick.expected, pick.decimals)} note={swap ? `at most ${tokenAmount(pick.maximum, pick.decimals)}` : undefined} />
@@ -221,7 +225,7 @@ function Checkout({ token, bill }: { token: string; bill: Bill }) {
     {pick && <BottomBar>
       <Button title={`Approve and pay ${price}`} disabled={!choices.data?.fee.enough || left <= 0} onPress={() => void pay(pick)} style={{ height: 58 }} />
     </BottomBar>}
-  </View>
+  </Animated.View>
 }
 
 function Side({ label, image, symbol, amount, note }: { label: string; image: string | null; symbol: string; amount: string; note?: string }) {
@@ -229,7 +233,7 @@ function Side({ label, image, symbol, amount, note }: { label: string; image: st
   return <View style={{ backgroundColor: theme.surface, borderRadius: radius.lg, padding: space.xl, gap: space.sm }}>
     <Text variant="callout" tone="secondary">{label}</Text>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-      <Text variant="amount" numeric adjustsFontSizeToFit numberOfLines={1} style={{ flex: 1 }}>{amount}</Text>
+      <Animated.View key={amount} entering={FadeIn.duration(320)} style={{ flex: 1 }}><Text variant="amount" numeric adjustsFontSizeToFit numberOfLines={1}>{amount}</Text></Animated.View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: theme.background, borderRadius: radius.pill, paddingLeft: 6, paddingRight: 12, paddingVertical: 6 }}>
         <TokenIcon image={image} symbol={symbol} size={26} /><Text variant="bodyStrong">{symbol}</Text>
       </View>
@@ -251,15 +255,15 @@ function Choices({ data, bill, practice, onPick }: { data: Options; bill: Bill; 
     </View>}
     {data.refusals.length > 0 && <View style={{ gap: space.sm }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: showRefused }} onPress={() => setOpen((v) => !v)} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 }}>
-        <ShieldX size={18} color={theme.secondary} /><Text variant="bodyStrong" tone="secondary" style={{ flex: 1 }}>{data.refusals.length === 1 ? '1 token' : `${data.refusals.length} tokens`} PayOn would not use</Text>{data.options.length > 0 && <ChevronDown size={18} color={theme.secondary} style={{ transform: [{ rotate: showRefused ? '180deg' : '0deg' }] }} />}
+        <ShieldX size={18} color={theme.secondary} /><Text variant="bodyStrong" tone="secondary" style={{ flex: 1 }}>{data.refusals.length === 1 ? '1 token' : `${data.refusals.length} tokens`} PayOn would not use</Text>{data.options.length > 0 && <Animated.View style={{ transform: [{ rotate: showRefused ? '180deg' : '0deg' }], transitionProperty: 'transform', transitionDuration: 200 }}><ChevronDown size={18} color={theme.secondary} /></Animated.View>}
       </Pressable>
-      {showRefused && data.refusals.map((refusal) => <View key={refusal.mint} style={{ flexDirection: 'row', gap: space.md, padding: 14, borderRadius: radius.md, borderWidth: 1, borderColor: theme.hairline }}>
+      {showRefused && data.refusals.map((refusal, index) => <Animated.View key={refusal.mint} entering={FadeInDown.duration(220).delay(index * 40)} layout={LinearTransition.duration(200)} style={{ flexDirection: 'row', gap: space.md, padding: 14, borderRadius: radius.md, borderWidth: 1, borderColor: theme.hairline }}>
         <TokenIcon image={refusal.image} symbol={refusal.symbol} size={36} />
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.md }}><Text variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>{refusal.symbol}</Text><Text variant="callout" tone="secondary" numeric>{fiat(refusal.valueUsd * bill.rate, bill.currency)}</Text></View>
           <Text variant="callout" tone="secondary">{refusal.reason}</Text>
         </View>
-      </View>)}
+      </Animated.View>)}
     </View>}
     <Text variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>Amounts are live swap quotes. Market data by CoinGecko API.</Text>
   </>

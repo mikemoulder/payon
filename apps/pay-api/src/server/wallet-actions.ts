@@ -29,7 +29,11 @@ const ata = (owner: PublicKey, mint: PublicKey, program: PublicKey) => PublicKey
 export async function tokenInfo(mintText: string, network: Network, walletText?: string) {
   const mint = mintAddress(mintText);
   const key = mint.toBase58();
-  if (key === SOL) return { mint: key, symbol: "SOL", name: "Solana", image: null, decimals: 9, priceUsd: null, held: null };
+  if (key === SOL) {
+    const market = network === "mainnet" ? await markets([SOL]).then((m) => m.get(SOL) ?? null).catch(() => null) : null;
+    const held = walletText ? (await connection(network).getBalance(walletAddress(walletText), "confirmed")).toString() : null;
+    return { mint: key, symbol: "SOL", name: "Solana", image: market?.image ?? null, decimals: 9, priceUsd: market?.priceUsd || null, held };
+  }
   const [{ decimals }, market] = await Promise.all([mintInfo(mint, network), network === "mainnet" ? markets([key]).then((m) => m.get(key) ?? null).catch(() => null) : Promise.resolve(null)]);
   let held: string | null = null;
   if (walletText) {
